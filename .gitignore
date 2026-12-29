@@ -1,4 +1,7 @@
 /bin/
+/Data/
+*.damaged-*
+*.bak
 /work/
 /obj/
 .vs/

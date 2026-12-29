@@ -25,7 +25,7 @@ partial class Hifumi:Form {
  protected override bool ShowWithoutActivation {get{return true;}}
  static readonly string[] names={"待机","微笑","抱宗次郎","手机聊天","害羞捂脸","偷偷看你","认真绘画","打瞌睡","挥手问好"};
  static readonly int[] heights={150,210,270,340,420};
- static readonly string cfg=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HifumiPet","settings.txt");
+ static readonly string cfg=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Data","settings.txt");
  Dictionary<int,Bitmap> cache=new Dictionary<int,Bitmap>();
  Timer tick=new Timer(); Stopwatch clock=Stopwatch.StartNew(); Random rng=new Random();
  NotifyIcon tray;
@@ -95,11 +95,27 @@ partial class Hifumi:Form {
   EndDrop();
   edge=0;hover=0;area=Screen.FromPoint(Pointer).WorkingArea;center=new Point(area.Right-H/2-30,area.Bottom-H/2-35);Clamp();
  }
- void Save(){if(simulated.HasValue)return;try{Directory.CreateDirectory(Path.GetDirectoryName(cfg));File.WriteAllText(cfg,string.Join(",",style,scale,edge,center.X,center.Y,area.X,area.Y,fixedPose));}catch{}}
+ void Save(){
+  if(simulated.HasValue||settingsBlocked)return;
+  try{AtomicWrite(cfg,stream=>{
+   using(var writer=new StreamWriter(stream))writer.Write(string.Join(",",style,scale,edge,center.X,center.Y,area.X,area.Y,fixedPose));
+  });}catch{recent="未能保存外观，请检查 Data 目录。";}
+ }
+ bool settingsBlocked;
  void LoadState(){
-  Reset();try{var v=Array.ConvertAll(File.ReadAllText(cfg).Split(','),int.Parse);style=Clip(v[0],0,1);scale=Clip(v[1],0,4);fixedPose=v[7]==18?18:Clip(v[7],-1,8);
-   foreach(var s in Screen.AllScreens)if(s.WorkingArea.X==v[5]&&s.WorkingArea.Y==v[6]){area=s.WorkingArea;edge=Clip(v[2],0,4);center=new Point(v[3],v[4]);break;}
-  }catch{}Clamp();Normal();
+  Reset();
+  var v=Recover(cfg,path=>{
+   var data=Array.ConvertAll(File.ReadAllText(path).Split(','),int.Parse);
+   if(data.Length<8)throw new InvalidDataException();
+   return data;
+  },out settingsBlocked);
+  if(v!=null){
+   style=Clip(v[0],0,1);scale=Clip(v[1],0,4);fixedPose=v[7]==18?18:Clip(v[7],-1,8);
+   foreach(var screen in Screen.AllScreens)if(screen.WorkingArea.Location==new Point(v[5],v[6])){
+    area=screen.WorkingArea;edge=Clip(v[2],0,4);center=new Point(v[3],v[4]);break;
+   }
+  }
+  Clamp();Normal();
  }
  void Normal(){pose=IsFocusing?18:Math.Max(0,fixedPose);until=tNow+RestTime();}
  void Flash(int id,int ms){pose=id;until=clock.ElapsedMilliseconds+ms;}
@@ -165,7 +181,8 @@ partial class Hifumi:Form {
  [STAThread]static int Main(string[] args){
   // Use TLS 1.2 instead of legacy .NET Framework SSL3/TLS 1.0 defaults.
   System.Net.ServicePointManager.SecurityProtocol=(System.Net.SecurityProtocolType)3072;
-  SetProcessDPIAware();if(args.Length>0&&args[0]=="--throw-test")return ThrowTest();if(args.Length>0&&args[0]=="--shake-test")return ShakeTest();if(args.Length>0&&args[0]=="--refresh-test")return RefreshTest();if(args.Length>0&&args[0]=="--bot-test")return BotTest();if(args.Length>0&&args[0]=="--fall-test")return FallTest();if(args.Length>0&&args[0]=="--aily-test")return AilyTest();if(args.Length>0&&args[0]=="--input-test")return InputTest();if(args.Length>0&&args[0]=="--link-test")return LinkTest();if(args.Length>0&&args[0]=="--auto-test")return AutoTest();if(args.Length>0&&args[0]=="--life-test")return LifeTest();
+  SetProcessDPIAware();if(args.Length>0&&args[0]=="--upgrade-test")return UpgradeTest();
+  if(args.Length>0&&args[0]=="--throw-test")return ThrowTest();if(args.Length>0&&args[0]=="--shake-test")return ShakeTest();if(args.Length>0&&args[0]=="--refresh-test")return RefreshTest();if(args.Length>0&&args[0]=="--bot-test")return BotTest();if(args.Length>0&&args[0]=="--fall-test")return FallTest();if(args.Length>0&&args[0]=="--aily-test")return AilyTest();if(args.Length>0&&args[0]=="--input-test")return InputTest();if(args.Length>0&&args[0]=="--link-test")return LinkTest();if(args.Length>0&&args[0]=="--auto-test")return AutoTest();if(args.Length>0&&args[0]=="--life-test")return LifeTest();
   if(args.Length>0&&args[0]=="--test"){
    for(int i=0;i<2;i++)for(int j=0;j<=AirBrace;j++)using(var b=Read(32*i+j)){if(b.Width<100||b.GetPixel(0,0).A>100)return 4;}
    var a=new Rectangle(-1920,0,1920,1040);Point[] p={new Point(-500,500),new Point(-1918,500),new Point(-2,500),new Point(-500,2),new Point(-500,1039)};

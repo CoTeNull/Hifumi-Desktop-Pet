@@ -11,6 +11,12 @@ partial class Hifumi {
  int previous=-1;
  long landing=-500,changed=-500;
  long previewTime=-1;long tNow {get{return previewTime>=0?previewTime:clock.ElapsedMilliseconds;}}
+ Bitmap breathSurface,scaledPose,poseSource;
+ protected override void Dispose(bool disposing){
+  if(disposing&&breathSurface!=null){breathSurface.Dispose();breathSurface=null;}
+  if(disposing&&scaledPose!=null){scaledPose.Dispose();scaledPose=null;}
+  base.Dispose(disposing);
+ }
  Bitmap outgoing,shown; int fadeMs;
  void SetGrip(){
   var b=Sprite(both?10:9);int w=(int)Math.Round(H*b.Width/(double)b.Height);
@@ -18,8 +24,12 @@ partial class Hifumi {
   float y=both?.024f:(style==0?.05f:.028f);
   offsetX=w/2-(int)Math.Round(x*w);offsetY=H/2-(int)Math.Round(y*H);
  }
+ int RestInterval(){
+  if(!life.Eco||Working||Typing||ailyBusy||PhoneActive||drag||down||blinking||DisplayPose==PlaySojiro)return 48;
+  return asleep?180:idleMs>=60000?96:48;
+ }
  void Animate(long t){
-   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<(life.ShakeSit?ShoesGone:1400)||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:48;
+   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<(life.ShakeSit?ShoesGone:1400)||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:RestInterval();
    PaintPet();
  }
  void Breathe(Graphics g,Bitmap b,int w,int h,long t){
@@ -38,11 +48,28 @@ partial class Hifumi {
   rise+=(float)(Math.Sin(land*Math.PI)*h*.028*(1-land));
   // Continuous inverse sampling of a single premultiplied surface. The feet never move.
   int pivot=(int)(h*.70),neck=(int)(h*.17);
-  using(var surface=new Bitmap(w,h,PixelFormat.Format32bppPArgb)){
-   using(var painter=Graphics.FromImage(surface)){
+  if(breathSurface==null||breathSurface.Width!=w||breathSurface.Height!=h){
+   if(breathSurface!=null)breathSurface.Dispose();
+   if(scaledPose!=null)scaledPose.Dispose();
+   poseSource=null;
+   breathSurface=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+   scaledPose=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+  }
+  // Only resample when the underlying immutable sprite or requested size changes.
+  if(poseSource!=b){
+   using(var painter=Graphics.FromImage(scaledPose)){
+    painter.Clear(Color.Transparent);
     painter.InterpolationMode=InterpolationMode.HighQualityBicubic;
     painter.PixelOffsetMode=PixelOffsetMode.HighQuality;
     painter.DrawImage(b,0,0,w,h);
+   }
+   poseSource=b;
+  }
+  var surface=breathSurface;
+  {
+   using(var painter=Graphics.FromImage(surface)){
+    painter.CompositingMode=CompositingMode.SourceCopy;
+    painter.DrawImageUnscaled(scaledPose,0,0);
    }
    if(rise>.001f){
     var data=surface.LockBits(new Rectangle(0,0,w,pivot),ImageLockMode.ReadWrite,PixelFormat.Format32bppPArgb);
@@ -165,14 +192,19 @@ partial class Hifumi {
   }
   lastTime=t;lastX=x;
  }
- static void BlendFrames(Bitmap dst,Bitmap old,int weight){
+ byte[] blendA,blendB;
+ void BlendFrames(Bitmap dst,Bitmap old,int weight){
   var rect=new Rectangle(0,0,dst.Width,dst.Height);
   var a=dst.LockBits(rect,ImageLockMode.ReadWrite,PixelFormat.Format32bppPArgb);
   var b=old.LockBits(rect,ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
-  try{var x=new byte[a.Stride*dst.Height];var y=new byte[x.Length];
-   System.Runtime.InteropServices.Marshal.Copy(a.Scan0,x,0,x.Length);System.Runtime.InteropServices.Marshal.Copy(b.Scan0,y,0,x.Length);
-   for(int i=0;i<x.Length;i++)x[i]=(byte)((x[i]*weight+y[i]*(256-weight))>>8);
-   System.Runtime.InteropServices.Marshal.Copy(x,0,a.Scan0,x.Length);
+  try{
+   int count=a.Stride*dst.Height;
+   if(blendA==null||blendA.Length<count){blendA=new byte[count];blendB=new byte[count];}
+   var x=blendA;var y=blendB;
+   System.Runtime.InteropServices.Marshal.Copy(a.Scan0,x,0,count);
+   System.Runtime.InteropServices.Marshal.Copy(b.Scan0,y,0,count);
+   for(int i=0;i<count;i++)x[i]=(byte)((x[i]*weight+y[i]*(256-weight))>>8);
+   System.Runtime.InteropServices.Marshal.Copy(x,0,a.Scan0,count);
   }finally{dst.UnlockBits(a);old.UnlockBits(b);}
  }
  void Eyes(Graphics g,Bitmap b,float x,float y,float rx,float ry,float tilt,float dx,float dy){

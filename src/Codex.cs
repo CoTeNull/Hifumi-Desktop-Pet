@@ -9,7 +9,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 partial class Hifumi {
- class Tracker {
+ class Tracker : IDisposable {
   internal class CursorState {
    internal long offset;
    internal byte[] prefix=new byte[640];
@@ -28,10 +28,38 @@ partial class Hifumi {
   readonly byte[] buffer=new byte[65536];
   readonly DateTime opened;
   DateTime discover;
+  readonly object gate=new object();
+  readonly HashSet<string> changes=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  readonly HashSet<string> hot=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  FileSystemWatcher events;
+  volatile bool disposed;
+  bool rescan;
+  void Changed(object sender,FileSystemEventArgs e){
+   lock(gate){if(!disposed)changes.Add(e.FullPath);}
+  }
+  void ListenForChanges(){
+   lock(gate){
+    if(disposed||events!=null)return;
+    var watch=new FileSystemWatcher(root,"rollout-*.jsonl");
+    try{
+     watch.IncludeSubdirectories=true;
+     watch.NotifyFilter=NotifyFilters.Size|NotifyFilters.LastWrite|NotifyFilters.FileName;
+     watch.Created+=Changed;watch.Deleted+=Changed;watch.Changed+=Changed;
+     watch.Renamed+=(s,e)=>{lock(gate){changes.Add(e.OldFullPath);changes.Add(e.FullPath);}};
+     watch.Error+=(s,e)=>{lock(gate)rescan=true;};
+     watch.EnableRaisingEvents=true;events=watch;
+    }catch{watch.Dispose();}
+   }
+  }
+  public void Dispose(){
+   FileSystemWatcher old;
+   lock(gate){disposed=true;old=events;events=null;changes.Clear();}
+   if(old!=null)old.Dispose();
+  }
   static Regex name=new Regex(@"-([a-fA-F0-9-]{36})\.jsonl$");
   static Regex entry=new Regex("^\\{\\s*\"timestamp\"\\s*:\\s*\"([^\"]+)\"[^{}]{0,100}\"type\"\\s*:\\s*\"event_msg\"\\s*,\\s*\"payload\"\\s*:\\s*\\{\\s*\"type\"\\s*:\\s*\"(task_started|task_complete|turn_aborted|turn_failed|task_failed)\"");
   static Regex turn=new Regex("\"turn_id\"\\s*:\\s*\"([0-9a-fA-F-]{36})\"");
-  public Tracker(string dir,DateTime utc){root=dir;opened=utc;}
+  public Tracker(string dir,DateTime utc){root=Path.GetFullPath(dir);opened=utc;}
   void Parse(CursorState f,string thread,Result output){
    if(f.used<65||f.prefix[0]!=123)return;
    // Only inspect the event envelope. No JSON bodies or messages are deserialized.
@@ -68,27 +96,45 @@ partial class Hifumi {
   }
   public Result Poll(){
    var output=new Result();var now=DateTime.UtcNow;var latest=DateTime.MinValue;
-   if(!Directory.Exists(root))return output;
+   if(disposed||!Directory.Exists(root))return output;
    output.available=true;
-   if(now>=discover){
-    discover=now.AddSeconds(2);
-    foreach(string path in Directory.EnumerateFiles(root,"rollout-*.jsonl",SearchOption.AllDirectories)){
-     if(files.ContainsKey(path)||!name.IsMatch(path))continue;
-     var record=new CursorState();
-     if(File.GetLastWriteTimeUtc(path)<opened.AddDays(-1))record.offset=new FileInfo(path).Length;
-     files[path]=record;
-    }
+   ListenForChanges();
+   var paths=new HashSet<string>(hot,StringComparer.OrdinalIgnoreCase);
+   bool full;
+   lock(gate){
+    paths.UnionWith(changes);changes.Clear();
+    full=now>=discover||rescan;rescan=false;
    }
-   foreach(var item in files){
-    var f=item.Value;string thread=name.Match(item.Key).Groups[1].Value;Guid guid;
-    if(!Guid.TryParseExact(thread,"D",out guid))continue;
+   // Watch for writes, retain active sessions, and periodically reconcile missed events.
+   if(full){
+    discover=now.AddSeconds(events==null?2:30);
+    paths.UnionWith(files.Keys);
     try{
-     if(!File.Exists(item.Key))continue;
-     ReadNew(item.Key,f,thread,output);
-     if(f.active!=null&&f.activity>now.AddMinutes(-60)){
-      output.count++;if(f.since>=latest){latest=f.since;output.running=thread;}
+     foreach(string path in Directory.EnumerateFiles(root,"rollout-*.jsonl",SearchOption.AllDirectories)){
+      if(disposed)return output;
+      paths.Add(path);
      }
     }catch(IOException){output.failed=true;}catch(UnauthorizedAccessException){output.failed=true;}
+   }
+   hot.Clear();
+   foreach(string path in paths){
+    if(disposed)return output;
+    string thread=name.Match(path).Groups[1].Value;Guid guid;
+    if(!Guid.TryParseExact(thread,"D",out guid))continue;
+    try{
+     var info=new FileInfo(path);
+     if(!info.Exists){files.Remove(path);continue;}
+     CursorState f;
+     if(!files.TryGetValue(path,out f)){
+      f=new CursorState();files.Add(path,f);
+      if(info.LastWriteTimeUtc<opened.AddDays(-1))f.offset=info.Length;
+     }
+     if(info.Length!=f.offset)ReadNew(path,f,thread,output);
+     if(f.active!=null&&f.activity>now.AddMinutes(-60)){
+      output.count++;if(f.since>=latest){latest=f.since;output.running=thread;}
+      hot.Add(path);
+     }else if(info.LastWriteTimeUtc>now.AddSeconds(-3)&&(f.used>0||files.Count<64))hot.Add(path);
+    }catch(IOException){output.failed=true;hot.Add(path);}catch(UnauthorizedAccessException){output.failed=true;}
    }
    output.done.Sort((a,b)=>output.times[a].CompareTo(output.times[b]));return output;
   }
@@ -115,6 +161,7 @@ partial class Hifumi {
   return "等待任务";
  }
  void ToggleLink(){
+  if(watcher!=null)watcher.Dispose();
   watcher=life.LinkCodex?new Tracker(SessionRoot(),DateTime.UtcNow):null;
   checking=life.LinkCodex;connected=readError=false;jobs=0;currentThread=latestDone=null;celebrate=0;finished.Clear();HideSpeech();RefreshResult();
   if(watcher!=null)Scan();

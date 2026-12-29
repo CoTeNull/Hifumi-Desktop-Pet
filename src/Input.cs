@@ -51,7 +51,7 @@ partial class Hifumi {
  }
  void ProbeEditor(Point p,long t){
   if(!life.FollowTyping||edge!=0||down||asleep||hidden||covered||t<nextProbe||probing)return;
-  var window=GetForegroundWindow();nextProbe=t+210;probing=true;
+  var window=GetForegroundWindow();nextProbe=t+(life.Eco&&idleMs>=60000?900:210);probing=true;
   ThreadPool.QueueUserWorkItem(delegate{
    bool ready=false;
    try{

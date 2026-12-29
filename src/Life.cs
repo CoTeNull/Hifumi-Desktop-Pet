@@ -10,6 +10,7 @@ using System.Xml.Serialization;
 public class Todo { public string Title;public bool Done,Rewarded;public DateTime Due; public bool Notified; }
 public class Journal {
  public bool ShakeSit;
+ public bool Eco=true;
  public int PhoneWidth=392,PhoneHeight=674;
  public List<string> Results=new List<string>();
  public string Name="日富美";
@@ -21,24 +22,66 @@ public class Journal {
 }
 partial class Hifumi {
  Journal life=new Journal();
- static readonly string journal=Path.Combine(Path.GetDirectoryName(cfg),"companion.xml");
+ string journal=Path.Combine(Path.GetDirectoryName(cfg),"companion.xml");
  Timer heartbeat=new Timer();
  Home home; Speech speech;
  bool hidden,covered;
+ int lastAction=-1;
  int taps;long lastTap=-4000,said,clearAt,hoverAt=-1,nearAgain;
  string recent="今天也请多关照……";Queue<string> notes=new Queue<string>();
  bool IsFocusing {get{return life.End!=DateTime.MinValue&&!life.Rest&&!life.Paused;}}
  bool Busy {get{return panel!=null&&panel.Visible||home!=null&&home.Visible;}}
  static XmlSerializer xml=new XmlSerializer(typeof(Journal));
+ bool journalBlocked;
+ string recoveryNotice;
+ static void AtomicWrite(string path,Action<Stream> write){
+  Directory.CreateDirectory(Path.GetDirectoryName(path));
+  string temp=path+".tmp";
+  using(var file=File.Create(temp))write(file);
+  if(File.Exists(path))File.Replace(temp,path,path+".bak");
+  else File.Move(temp,path);
+ }
+ T Recover<T>(string path,Func<string,T> read,out bool blocked) where T:class {
+  blocked=false;bool damaged=false;
+  foreach(string file in new[]{path,path+".tmp",path+".bak"}){
+   if(!File.Exists(file))continue;
+   try{
+    T data=read(file);
+    if(data==null)throw new InvalidDataException();
+    if(file!=path){
+     File.Copy(file,path,false);
+     recoveryNotice="已从备份恢复"+(path==cfg?"外观。":"陪伴记录。");
+    }
+    return data;
+   }catch(Exception ex){
+    if(!(ex is InvalidOperationException||ex is InvalidDataException||ex is FormatException||ex is OverflowException)){
+     blocked=true;break;
+    }
+    try{File.Move(file,file+".damaged-"+Guid.NewGuid().ToString("N"));damaged=true;}
+    catch{blocked=true;break;}
+   }
+  }
+  if(damaged||blocked)recoveryNotice=blocked?"存档暂时不可用，已暂停写入。":"损坏文件保留在 Data 目录，已使用默认设置。";
+  return null;
+ }
  void Store(){
-  if(simulated.HasValue)return;
-  try{Directory.CreateDirectory(Path.GetDirectoryName(journal));string tmp=journal+".tmp";using(var f=File.Create(tmp))xml.Serialize(f,life);
-   if(File.Exists(journal))File.Replace(tmp,journal,null);else File.Move(tmp,journal);
-  }catch{recent="本次更改未能保存，请检查本地目录。";}
+  if(simulated.HasValue||journalBlocked)return;
+  try{AtomicWrite(journal,f=>xml.Serialize(f,life));}
+  catch{recent="本次更改未能保存，请检查本地目录。";}
  }
  void LoadLife(){
-  if(!File.Exists(journal))fixedPose=-1;
-  if(File.Exists(journal))try{using(var f=File.OpenRead(journal))life=(Journal)xml.Deserialize(f);}catch{recent="上次的记录暂时无法读取。";}
+  var restored=Recover(journal,path=>{
+   using(var f=File.OpenRead(path))return (Journal)xml.Deserialize(f);
+  },out journalBlocked);
+  if(restored==null)fixedPose=-1;
+  else life=restored;
+  if(recoveryNotice!=null)recent=recoveryNotice;
+  life.Minutes=Clip(life.Minutes,1,180);life.Break=Clip(life.Break,1,60);
+  life.Activity=Clip(life.Activity,0,2);life.Talk=Clip(life.Talk,0,2);
+  life.Water=Clip(life.Water,0,360);life.Chair=Clip(life.Chair,0,360);
+  if(string.IsNullOrWhiteSpace(life.Name))life.Name="日富美";
+  if(life.Name.Length>8)life.Name=life.Name.Substring(0,8);
+  life.Tasks.RemoveAll(t=>t==null);
   if(life.Drink==DateTime.MinValue)life.Drink=DateTime.Now.AddMinutes(life.Water);
   if(life.Stand==DateTime.MinValue)life.Stand=DateTime.Now.AddMinutes(life.Chair);
   TopMost=life.Pin;
@@ -95,10 +138,11 @@ partial class Hifumi {
   if(life.ShakeSit&&edge==0)HoldSeat(tNow,false);
   LoadAily();Sprite(18);WarmDrop();if(life.FollowTyping){Sprite(17);Sprite(6);Listen(true);}ToggleLink();shortcut=RegisterHotKey(Handle,711,3,(uint)Keys.H);ApplyPass();
   heartbeat.Interval=500;heartbeat.Tick+=(s,e)=>{Pulse();MaintainSession();};heartbeat.Start();
+  if(recoveryNotice!=null){Normal();Say(recoveryNotice);return;}
   if(edge!=0){Normal();return;}if(edge==0&&fixedPose<0&&!IsFocusing){Flash(8,3000);if(life.Talk>0)Say(Greeting(DateTime.Now.Hour));}
   else Normal();
  }
- void StopLife(){WatchResults(false);if(resultBubble!=null)resultBubble.Dispose();if(ailyForm!=null)ailyForm.Dispose();Listen(false);watcher=null;if(shown!=null)shown.Dispose();if(outgoing!=null)outgoing.Dispose();foreach(var b in blinkFrames)if(b!=null)b.Dispose();heartbeat.Stop();UnregisterHotKey(Handle,711);Store();HideSpeech();if(speech!=null)speech.Dispose();if(home!=null)home.Dispose();}
+ void StopLife(){WatchResults(false);if(resultBubble!=null)resultBubble.Dispose();if(ailyForm!=null)ailyForm.Dispose();Listen(false);if(watcher!=null)watcher.Dispose();watcher=null;if(shown!=null)shown.Dispose();if(outgoing!=null)outgoing.Dispose();foreach(var b in blinkFrames)if(b!=null)b.Dispose();heartbeat.Stop();UnregisterHotKey(Handle,711);Store();HideSpeech();if(speech!=null)speech.Dispose();if(home!=null)home.Dispose();}
  string Greeting(int hour){return hour<6?"……还醒着呀。明天再继续，好吗？":hour<11?"早……早上好。今天也一起加油。":hour<14?"午饭……记得吃哦。":hour<18?"下午好。要一起画点什么吗？":hour<22?"辛苦了……今天过得怎么样？":"有点困了……你也别太晚哦。";}
  [StructLayout(LayoutKind.Sequential)]struct LastAction{public uint size,time;}
  [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastAction data);
@@ -131,7 +175,7 @@ partial class Hifumi {
    var eyes=s==0?new Rectangle(176,95,91,50):new Rectangle(184,47,45,24);
    g.DrawImage(smile,eyes,eyes,GraphicsUnit.Pixel);
   }
-  style=s;return blinkFrames[s]=blink;
+  style=saved;return blinkFrames[s]=blink;
  }
  void PoseFrame(Graphics g,Bitmap b,int w,int h,long t,int id){
   Breathe(g,blinking&&id==0&&b==Sprite(0)?Blink(style):b,w,h,t);
@@ -184,13 +228,20 @@ partial class Hifumi {
   if(fixedPose>=0||IsFocusing){Normal();return;}
 
 
+  if(pose==7){Flash(15,4800);return;}
+  if(pose==5&&rng.Next(2)==0){Flash(1,1800);return;}
   if(pose==2){Flash(3,2800);Chatter("消息  ·  刚才它在我手心睡着啦 (｡･ω･｡)");return;}
   if(pose==13){Flash(1,1600);return;}
   if(pose==4){Flash(3,3000);Chatter("刚才没好意思说……谢谢你呀 (〃▽〃)");return;}
   if(pose!=0){Normal();return;}
-  int[] acts={2,6,3,5,8,16};int id=acts[rng.Next(acts.Length)];
-
-  Flash(id,id==6?10000:5600);
+  int hour=DateTime.Now.Hour;
+  int[] acts={2,6,3,5,8,16,1,7,hour<6||hour>=22?15:hour>=11&&hour<14?16:6};
+  int id;
+  do{id=acts[rng.Next(acts.Length)];}while(id==lastAction);
+  lastAction=id;
+  Flash(id,id==6?10000:id==7?2700:5600);
+  if(id==1)Chatter(Reply("嘿嘿，刚好想到一件开心的事。","一起坐一会儿，也很好呀。"));
+  if(id==16)Chatter(Reply("我去接杯水，你要一起吗？","慢慢喝一口，再接着忙吧。"));
   if(id==2)Chatter(life.Bond>=12?"宗次郎……好像记得你的声音呢。":"嘘……宗次郎睡着了。");
   if(id==3)Chatter("消息  ·  今天的进度也很棒！(๑•̀ㅂ•́)و");
 
@@ -204,7 +255,10 @@ partial class Hifumi {
   if(taps>1){Flash(4,2300);Say(Reply("别、别一直看着我……","……这样，会害羞的。","我、我听见啦……"));return;}
   bool head=press.Y<center.Y-H*(style==0?.135:.29);
   if(head&&(DateTime.Now-life.LastPet).TotalMinutes>=1){life.Bond++;life.LastPet=DateTime.Now;Store();}
-  string line=TapLine(head);if(!Seated)Flash(head?1:5,2200);Say(line);
+  bool side=!head&&!Seated&&DisplayPose==0&&Math.Abs(press.X-center.X)>H*.09;
+  string line=side?Reply("呀，碰到我的手啦。","拉拉手……就一下哦。"):TapLine(head);
+  if(!Seated)Flash(side?8:head?1:5,2200);
+  Say(line);
  }
  void Snack(){
   if(life.Coins<3){Say("金币不够啦。完成一条待办就够了。");return;}
@@ -225,13 +279,33 @@ partial class Hifumi {
   bool dirty=false;
   if(!life.Paused&&life.End!=DateTime.MinValue&&now>=life.End){
    if(life.Rest){life.End=DateTime.MinValue;life.Rest=false;notes.Enqueue("休息结束啦。准备好了再开始吧。");}
-   else{life.Completed++;life.Coins+=10;life.Bond+=2;life.Rest=true;life.End=now.AddMinutes(life.Break);notes.Enqueue("专注完成！ +10 金币，休息 "+life.Break+" 分钟吧。");}
+   else{life.Completed++;life.Coins+=10;life.Bond+=2;
+    var end=life.End.AddMinutes(life.Break);
+    life.Rest=now<end;life.End=life.Rest?end:DateTime.MinValue;
+    notes.Enqueue(life.Rest?"专注完成！ +10 金币，休息到 "+end.ToString("HH:mm")+"。":"上轮专注和休息已结束，获得 10 金币。");
+   }
    Normal();dirty=true;
   }
-  foreach(var item in life.Tasks)if(!item.Done&&!item.Notified&&item.Due!=DateTime.MinValue&&now>=item.Due){item.Notified=true;notes.Enqueue("别忘了……"+item.Title);dirty=true;}
   if(!life.Silent&&!covered&&!IsFocusing&&life.Water>0&&now>=life.Drink){life.Drink=now.AddMinutes(life.Water);notes.Enqueue("喝口水吧……我也一起。");dirty=true;}
   if(!life.Silent&&!covered&&!IsFocusing&&life.Chair>0&&now>=life.Stand){life.Stand=now.AddMinutes(life.Chair);notes.Enqueue("坐了好久……起来伸个懒腰吧。");dirty=true;}
   if(dirty)Store();
+ }
+ // Pending reminders are derived from the journal until actually presented.
+ Todo NextReminder(DateTime now){
+  if(covered||life.Silent||down||tNow<clearAt)return null;
+  Todo next=null;
+  foreach(var t in life.Tasks)
+   if(!t.Done&&!t.Notified&&t.Due!=DateTime.MinValue&&now>=t.Due&&(next==null||t.Due<next.Due))next=t;
+  return next;
+ }
+ void NotifyNext(DateTime now){
+  if(covered||life.Silent||down||tNow<clearAt)return;
+  var todo=NextReminder(now);
+  if(todo==null&&notes.Count==0)return;
+  var msg=todo==null?notes.Dequeue():"别忘了……"+todo.Title;
+  if(edge==0&&!hidden&&fixedPose<0)Flash(msg.StartsWith("喝")?16:8,4600);
+  Say(msg,true);
+  if(todo!=null){todo.Notified=true;Store();}
  }
  void Pulse(){
   var now=DateTime.Now;
@@ -242,14 +316,14 @@ partial class Hifumi {
   if(now.Hour!=previousHour){
    previousHour=now.Hour;
    if(!IsFocusing&&!covered&&!hidden&&!down&&!life.Silent&&life.Talk>0&&fixedPose<0&&edge==0){
+    if(now.Hour==8){Flash(8,4200);Say("早呀，今天先完成哪件小事呢？");}
+    if(now.Hour==12){Flash(16,4200);Say("午饭时间到啦，我也去接杯水。");}
+    if(now.Hour==15){Flash(2,4200);Say("宗次郎也醒了，一起休息一小会儿吧。");}
     if(now.Hour==18){Flash(8,4200);Say("到傍晚了……今天也辛苦啦。");}
     if(now.Hour==23){Say("已经很晚了……我陪你收个尾吧。");}
    }
   }
-  if(notes.Count>0&&!covered&&!life.Silent&&!down&&tNow>=clearAt){
-   string msg=notes.Dequeue();if(edge==0&&!hidden&&fixedPose<0)Flash(msg.StartsWith("喝")?16:8,4600);
-   Say(msg,true);
-  }
+  NotifyNext(now);
   if(home!=null&&home.Visible)home.RefreshStatus();
   if(panel!=null&&panel.Visible)panel.Invalidate();
   tray.Text=life.Name+(Pending?" · Codex 有待查看结果":Working?" · Codex 思考中":life.End==DateTime.MinValue?" · 右键设置，双击找回":(life.Rest?" · 休息 ":" · 专注 ")+TimeText());

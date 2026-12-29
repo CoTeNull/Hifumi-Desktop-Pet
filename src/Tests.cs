@@ -5,7 +5,7 @@ using System.IO;
 partial class Hifumi {
  static int LinkTest(){
   Application.EnableVisualStyles();
-  var local=new Tracker(SessionRoot(),DateTime.UtcNow);var status=local.Poll();
+  var local=new Tracker(SessionRoot(),DateTime.UtcNow);var status=local.Poll();local.Dispose();
   File.WriteAllText("work/observed.txt","accessible="+status.available+" running="+status.count+" currentThread="+(status.running==Environment.GetEnvironmentVariable("CODEX_THREAD_ID"))+" oldAlerts="+status.done.Count);
   string dir="work/test-"+Guid.NewGuid();Directory.CreateDirectory(dir);
   string id=Guid.NewGuid().ToString(),other=Guid.NewGuid().ToString();
@@ -56,7 +56,7 @@ partial class Hifumi {
     badge.Location=new Point(-10000,-10000);badge.Line("Codex 任务完成 · 查看结果");badge.Show();badge.Refresh();
     using(var pic=new Bitmap(badge.Width,badge.Height)){badge.DrawToBitmap(pic,badge.ClientRectangle);pic.Save("work/notice.png",System.Drawing.Imaging.ImageFormat.Png);}
    }
-   app.life.LinkCodex=false;app.KeyboardActivity();if(app.DisplayPose!=17)return 35;
+   tr.Dispose();app.life.LinkCodex=false;app.KeyboardActivity();if(app.DisplayPose!=17)return 35;
    app.previewTime+=1801;if(app.DisplayPose!=app.pose)return 36;
   }return 0;
  }
@@ -87,8 +87,9 @@ partial class Hifumi {
    p.PauseFocus();if(!p.life.Paused||p.LeftSeconds()<1490)return 15;p.PauseFocus();
    var task=new Todo{Title="检查",Due=DateTime.Now.AddMinutes(1)};p.life.Tasks.Add(task);
    p.life.Drink=p.life.Stand=DateTime.Now;
-   p.Due(DateTime.Now.AddMinutes(2));if(!task.Notified||p.notes.Count!=1)return 16;
-   p.Due(p.life.End);if(!p.life.Rest||p.life.Coins!=25||p.notes.Count!=4)return 17;
+   p.Due(DateTime.Now.AddMinutes(2));if(task.Notified||p.NextReminder(DateTime.Now.AddMinutes(2))!=task)return 16;
+   p.NotifyNext(DateTime.Now.AddMinutes(2));if(!task.Notified||p.NextReminder(DateTime.Now.AddMinutes(2))!=null)return 47;
+   p.Due(p.life.End);if(!p.life.Rest||p.life.Coins!=25||p.notes.Count!=3)return 17;
    p.Due(p.life.End);if(p.life.End!=DateTime.MinValue||p.life.Completed!=1)return 18;
    p.Complete(task);p.Complete(task);p.Complete(task);if(p.life.Coins!=28)return 19;
    p.Snack();if(p.life.Coins!=25||p.pose!=13)return 20;
