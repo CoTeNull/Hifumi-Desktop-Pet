@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -148,7 +148,7 @@ partial class Hifumi {
    Check(3,194,"保持置顶",j.Pin,v=>{j.Pin=v;p.TopMost=v;});Check(223,194,"提醒音效",j.Sound,v=>j.Sound=v);
    Check(3,230,"全屏时隐藏",j.Full,v=>j.Full=v);Check(223,230,"免打扰",j.Silent,v=>{j.Silent=v;if(v)p.HideSpeech();});
    Check(3,266,"鼠标穿透",j.Pass,v=>{j.Pass=v;p.ApplyPass();});
-   bool auto=false;using(var key=Registry.CurrentUser.OpenSubKey(runKey))if(key!=null)auto=key.GetValue("HifumiPet")!=null;
+   bool auto=false;var simulatedPoint=p.simulated;if(!simulatedPoint.HasValue)using(var key=Registry.CurrentUser.OpenSubKey(runKey))if(key!=null)auto=key.GetValue("HifumiPet")!=null;
    Check(223,266,"开机自启",auto,v=>{try{using(var key=Registry.CurrentUser.CreateSubKey(runKey)){if(v)key.SetValue("HifumiPet","\""+Application.ExecutablePath+"\"");else key.DeleteValue("HifumiPet",false);}}catch{p.recent="开机自启设置未保存。";}});
    Check(3,299,"Codex 任务联动",j.LinkCodex,v=>{j.LinkCodex=v;p.ToggleLink();});Check(223,299,"平时单击也打开 Codex",j.AlwaysOpen,v=>j.AlwaysOpen=v);
    Check(3,331,"输入焦点与打字联动",j.FollowTyping,v=>{j.FollowTyping=v;p.Listen(v);});LabelAt(223,331,214,32,j.FollowTyping&&!p.listening&&p.Visible?"键盘联动不可用":"不读取按键内容",9);
@@ -156,8 +156,3 @@ partial class Hifumi {
   }
  }
 }
-
-
-
-
-

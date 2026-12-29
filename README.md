@@ -1,4 +1,4 @@
-# 日富美桌宠 · Hifumi Desktop Pet
+﻿# 日富美桌宠 · Hifumi Desktop Pet
 
 **NEW GAME! · 泷本日富美（滝本ひふみ / Takimoto Hifumi）** 的 Windows 桌面陪伴应用。支持经典 Q 版和动漫版，使用 C# 与 Windows Forms 实现。
 
@@ -17,7 +17,7 @@
 
 ```powershell
 .\build.ps1
-.\bin\Hifumi-3.1.exe
+.\bin\Hifumi-3.2.exe
 ```
 
 右键角色打开菜单。运行 ` .\test.ps1 ` 可以重新构建并执行 11 项检查，部分测试会短暂显示窗口。测试生成的离线动画预览位于 `work/drop31.html`。
