@@ -1,0 +1,163 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using System.IO;
+using Microsoft.Win32;
+partial class Hifumi {
+ class Speech:Form{
+  protected override bool ShowWithoutActivation{get{return true;}}
+  protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x080800a0;return p;}}
+  public Speech(){FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;ShowInTaskbar=false;TopMost=true;Opacity=.98;DoubleBuffered=true;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.FromArgb(255,248,250);ForeColor=Color.FromArgb(89,44,66);}
+  public void Line(string t){
+   Text=t;var s=TextRenderer.MeasureText(t,Font,new Size(245,250),TextFormatFlags.WordBreak);
+   Size=new Size(Math.Min(280,s.Width+32),Math.Min(215,s.Height+24));int w=Width,h=Height;
+   using(var path=new GraphicsPath()){path.AddArc(0,0,26,26,180,90);path.AddArc(w-26,0,26,26,270,90);path.AddArc(w-26,h-26,26,26,0,90);path.AddArc(0,h-26,26,26,90,90);path.CloseFigure();var old=Region;Region=new Region(path);if(old!=null)old.Dispose();}Invalidate();
+  }
+  protected override void OnPaint(PaintEventArgs e){TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(11,6,Width-22,Height-12),ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);}
+ }
+ void Say(string msg,bool alert=false){
+  recent=msg;if(simulated.HasValue||life.Silent||covered||hidden&&!alert)return;
+  if(!alert&&speech!=null&&speech.Visible&&clearAt-tNow>5600)return;
+  said=tNow;clearAt=tNow+(alert?9500:4400);
+  if(alert&&life.Sound)System.Media.SystemSounds.Asterisk.Play();
+  if(hidden){tray.ShowBalloonTip(8000,life.Name,msg,ToolTipIcon.Info);return;}
+  if(speech==null||speech.IsDisposed)speech=new Speech();speech.Line(msg);speech.TopMost=life.Pin;PlaceSpeech(Actual());speech.Show();
+ }
+ void HideSpeech(){if(speech!=null&&speech.Visible)speech.Hide();}
+ void PlaceSpeech(Rectangle r){
+  if(speech==null||tNow>=clearAt)return;
+  int x=r.Left+(r.Width-speech.Width)/2,y=r.Top-speech.Height-7;
+  if(y<area.Top){x=r.Left+r.Width/2<area.Left+area.Width/2?r.Right:r.Left-speech.Width;y=r.Top+10;}
+  var pos=new Point(Clip(x,area.Left,area.Right-speech.Width),Clip(y,area.Top,area.Bottom-speech.Height));if(speech.Location!=pos)speech.Location=pos;
+ }
+ void OpenHome(int page=0,int reminder=0){if(home==null||home.IsDisposed)home=new Home(this);home.Page(page);home.Show();home.Activate();home.Pick(reminder);home.RefreshStatus();}
+ class Home:Form{
+  protected override CreateParams CreateParams{get{var c=base.CreateParams;c.ClassStyle|=0x20000;return c;}}
+  static Region Rounded(int w,int h,int r){
+   using(var path=new GraphicsPath()){int d=r*2;path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();return new Region(path);}
+  }
+  class Soft:Button{
+   protected override void OnPaint(PaintEventArgs e){
+    var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+    Color color=BackColor;
+    if(!Enabled)color=Color.FromArgb(237,232,236);
+    else if(ClientRectangle.Contains(PointToClient(Cursor.Position)))color=ControlPaint.Dark(color,.04f);
+    g.Clear(color);TextRenderer.DrawText(g,Text,Font,ClientRectangle,Enabled?ForeColor:Color.Gray,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPrefix);
+    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(6,5,Width-12,Height-10));
+   }
+  }
+  protected override void OnPaintBackground(PaintEventArgs e){
+   base.OnPaintBackground(e);
+   using(var grad=new LinearGradientBrush(new Rectangle(0,0,Width,82),Color.FromArgb(253,231,237),Color.FromArgb(242,237,250),0f))e.Graphics.FillRectangle(grad,0,0,Width,82);
+  }
+  Point grab;
+  void Grip(Control c){c.MouseDown+=(o,e)=>{grab=PointToClient(Cursor.Position);};c.MouseMove+=(o,e)=>{if(e.Button==MouseButtons.Left)Location=new Point(Cursor.Position.X-grab.X,Cursor.Position.Y-grab.Y);};}
+  protected override bool ProcessCmdKey(ref Message m,Keys keys){if(keys==Keys.Escape){Close();return true;}return base.ProcessCmdKey(ref m,keys);}
+  
+  Hifumi p;Journal j;Panel page;Label stat,line,watch;Button pause,go;ListBox list;
+  Color berry=Color.FromArgb(144,55,86),pink=Color.FromArgb(248,232,238),ink=Color.FromArgb(67,43,62);
+  Button[] tabs=new Button[4];int current;
+  public Home(Hifumi app){
+   p=app;j=p.life;Text="日富美  /  陪伴小屋";StartPosition=FormStartPosition.CenterScreen;
+   Font=new Font("Microsoft YaHei UI",10);BackColor=Color.FromArgb(255,251,252);ForeColor=ink;
+   AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;MaximizeBox=false;ClientSize=new Size(484,548);
+   DoubleBuffered=true;Region=Rounded(484,548,20);Controls.Add(new PictureBox{BackColor=Color.Transparent,Image=p.Sprite(12),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(16,12,68,68)});
+   stat=LabelAt(92,14,382,32,"",13,true);line=LabelAt(94,46,374,30,"",9,false);line.ForeColor=berry;
+   stat.Width=342;line.Width=342;stat.BackColor=line.BackColor=Color.Transparent;Grip(this);Grip(stat);Grip(line);Grip(Controls[0]);
+   var exit=Btn(439,21,33,"×",()=>Close());exit.Font=new Font("Segoe UI",15);exit.BackColor=Color.White;
+   var captions=new[]{"陪伴","番茄钟","待办提醒","偏好设置"};
+   for(int k=0;k<4;k++){int i=k;tabs[k]=Btn(18+113*k,92,108,captions[k],()=>Page(i));}
+   page=new Panel{Bounds=new Rectangle(18,144,448,395),BackColor=BackColor};Controls.Add(page);
+   Page(0);RefreshStatus();
+  }
+  T Put<T>(T c,int x,int y,int w,int h) where T:Control{c.Bounds=new Rectangle(x,y,w,h);if(page==null)Controls.Add(c);else page.Controls.Add(c);return c;}
+  Label LabelAt(int x,int y,int w,int h,string s,int size=10,bool bold=false){return Put(new Label{Text=s,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular),AutoEllipsis=true},x,y,w,h);}
+  Button Btn(int x,int y,int w,string s,Action action,bool active=false){
+   var b=Put(new Soft{Text=s,FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,BackColor=active?berry:pink,ForeColor=active?Color.White:ink,UseVisualStyleBackColor=false},x,y,w,37);b.Region=Rounded(b.Width,b.Height,10);b.FlatAppearance.BorderSize=0;
+   b.Click+=(o,e)=>{action();if(!IsDisposed)RefreshStatus();};return b;
+  }
+  NumericUpDown Num(int x,int y,int value,int min,int max,Action<int> change){
+   var n=Put(new NumericUpDown{Minimum=min,Maximum=max,Value=value},x,y,79,30);n.ValueChanged+=(s,e)=>{change((int)n.Value);p.Store();};return n;
+  }
+  void Check(int x,int y,string t,bool on,Action<bool> fn){
+   var c=Put(new CheckBox{Text=t,Checked=on},x,y,214,32);c.CheckedChanged+=(s,e)=>{fn(c.Checked);p.Store();};
+  }
+  void Choice(int x,int y,int value,string[] items,Action<int> fn){
+   var c=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},x,y,197,30);c.Items.AddRange(items);c.SelectedIndex=value;c.SelectedIndexChanged+=(s,e)=>{fn(c.SelectedIndex);p.Store();};
+  }
+  public void RefreshStatus(){
+   stat.Text=j.Name+"    ·    好感 "+j.Bond+"    金币 "+j.Coins;line.Text=p.recent;
+   if(current==1&&watch!=null&&!watch.IsDisposed){
+    bool idle=j.End==DateTime.MinValue;watch.Text=idle?j.Minutes.ToString("00")+":00":p.TimeText();
+    go.Text=idle?"开始专注":j.Rest?"结束休息":"停止专注";pause.Enabled=!idle;pause.Text=j.Paused?"继续":"暂停";
+    caption.Text=(idle?"准备好了吗？":j.Rest?"休息中":"专注中")+"    ·    累计完成 "+j.Completed+" 次";
+   }
+  }
+  Label caption;
+  public void Page(int index){
+   current=index;while(page.Controls.Count>0)page.Controls[0].Dispose();
+   for(int i=0;i<4;i++){tabs[i].BackColor=i==index?berry:pink;tabs[i].ForeColor=i==index?Color.White:ink;}
+   if(index==0){
+    LabelAt(3,0,430,30,"今天想一起做什么？",12,true);
+    Btn(2,43,218,"喂曲奇   ·   3 金币",()=>{bool enough=j.Coins>=3;p.Snack();if(enough)Close();},true);
+    Btn(230,43,216,"给我发条消息",()=>Act(3,new[]{"今天也一起加油哦！ (๑•̀ㅂ•́)و","刚才想说……能和你一起工作，真好 (〃▽〃)","宗次郎刚刚打了个小喷嚏！(｡･ω･｡)","模型又改了一版！这次尾巴会摇啦 (≧▽≦)"}[p.rng.Next(4)]));
+    Btn(2,91,218,"看看宗次郎",()=>Act(2,"它刚才……好像在找你。"));Btn(230,91,216,"一起喝水",()=>Act(16,"嗯……慢慢喝。"));
+    Btn(2,139,218,"抱枕小睡",()=>Act(15,"……就睡一小会儿。"));Btn(230,139,216,"恢复自动陪伴",()=>{if(p.edge!=0)p.Reset();p.fixedPose=-1;p.Store();p.Normal();p.until=p.tNow+250;p.Save();Close();});
+    LabelAt(3,205,426,27,"相处小记",11,true);
+    LabelAt(3,237,437,100,"她会留在你放下的位置，拖动可以换位置。\n摸头可以增加好感，连戳几次她会害羞或鼓脸。\n每次专注奖励 10 金币，每项待办首次完成奖励 3 金币。\n两套形象共享进度，离开不会扣除好感。",9);
+    Btn(2,350,444,"隐藏小屋和桌宠   ·   双击托盘头像找回",()=>{Close();p.hidden=true;p.SyncVisibility();});
+   }
+   if(index==1){
+    caption=LabelAt(12,10,420,34,"");caption.TextAlign=ContentAlignment.MiddleCenter;
+    watch=LabelAt(12,48,420,90,"",44,true);watch.TextAlign=ContentAlignment.MiddleCenter;watch.ForeColor=berry;
+    go=Btn(45,150,170,"开始专注",()=>{if(j.End==DateTime.MinValue)p.BeginFocus(false);else p.StopFocus();},true);
+    pause=Btn(230,150,170,"暂停",()=>p.PauseFocus());
+    LabelAt(46,222,105,32,"专注 / 分钟");Num(150,224,j.Minutes,1,180,v=>j.Minutes=v);
+    LabelAt(46,266,105,32,"休息 / 分钟");Num(150,268,j.Break,1,60,v=>j.Break=v);
+    LabelAt(46,313,392,63,"时长修改从下一段计时生效。\n专注时她会坐下陪你，结束后自动开始休息。",9);
+   }
+   if(index==2){
+    var input=Put(new TextBox{MaxLength=70},2,4,337,32);
+    var due=Put(new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm",ShowCheckBox=true,Value=DateTime.Now.AddMinutes(30),Checked=false},2,43,255,30);
+    LabelAt(268,41,178,30,"勾选以设置提醒时间",9);
+    list=Put(new ListBox{BorderStyle=BorderStyle.FixedSingle,IntegralHeight=false,HorizontalScrollbar=true,ItemHeight=26},2,86,442,191);
+    Action add=()=>{string t=input.Text.Trim();if(t==""){p.recent="请先写下要做的事。";return;}
+     var target=due.Checked?new DateTime(due.Value.Year,due.Value.Month,due.Value.Day,due.Value.Hour,due.Value.Minute,0):DateTime.MinValue;
+     if(due.Checked&&target<=DateTime.Now){p.recent="请选择未来的时间。";return;}
+     j.Tasks.Add(new Todo{Title=t,Due=target});input.Clear();due.Checked=false;p.Store();Fill();list.SelectedIndex=j.Tasks.Count-1;};
+    Btn(351,0,93,"添加",add,true);input.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;add();}};
+    Btn(2,290,216,"完成 / 恢复",()=>{int i=list.SelectedIndex;if(i<0)return;p.Complete(j.Tasks[i]);Fill();list.SelectedIndex=i;},true);
+    Btn(230,290,214,"删除所选",()=>{int i=list.SelectedIndex;if(i<0)return;j.Tasks.RemoveAt(i);p.Store();Fill();});
+    LabelAt(2,340,444,44,"提醒需要桌宠在运行。退出期间错过的提醒会在下次打开时补发。",9);Fill();
+   }
+   if(index==3)Prefs();RefreshStatus();
+  }
+  void Act(int id,string msg){if(p.edge!=0)p.Reset();p.Flash(id,6200);Close();p.Say(msg);}
+  void Fill(){list.Items.Clear();foreach(var t in j.Tasks)list.Items.Add((t.Done?"✓  ":"○  ")+(t.Due==DateTime.MinValue?"":t.Due.ToString("MM/dd HH:mm")+"   ")+t.Title);}
+  const string runKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+  NumericUpDown water,chair;
+  public void Pick(int id){if(id>0){var n=id==1?water:chair;n.Focus();n.Select(0,n.Text.Length);}}
+  void Prefs(){
+   LabelAt(3,0,62,31,"昵称");var name=Put(new TextBox{Text=j.Name,MaxLength=8},70,2,207,29);Btn(288,0,156,"保存昵称",()=>{if(name.Text.Trim().Length>0){j.Name=name.Text.Trim();p.Store();}});
+   LabelAt(3,53,75,30,"喝水提醒");water=Num(85,55,j.Water,0,360,v=>{j.Water=v;j.Drink=DateTime.Now.AddMinutes(v);});
+   LabelAt(224,53,78,30,"久坐提醒");chair=Num(307,55,j.Chair,0,360,v=>{j.Chair=v;j.Stand=DateTime.Now.AddMinutes(v);});
+   LabelAt(3,84,440,26,"单位为分钟，设为 0 关闭。专注期间推迟提醒。",9);
+   LabelAt(3,121,90,27,"活跃度");Choice(3,150,j.Activity,new[]{"安静","适中","活泼"},v=>{j.Activity=v;p.Normal();});
+   LabelAt(224,121,90,27,"主动说话");Choice(224,150,j.Talk,new[]{"关闭","偶尔","经常"},v=>j.Talk=v);
+   Check(3,194,"保持置顶",j.Pin,v=>{j.Pin=v;p.TopMost=v;});Check(223,194,"提醒音效",j.Sound,v=>j.Sound=v);
+   Check(3,230,"全屏时隐藏",j.Full,v=>j.Full=v);Check(223,230,"免打扰",j.Silent,v=>{j.Silent=v;if(v)p.HideSpeech();});
+   Check(3,266,"鼠标穿透",j.Pass,v=>{j.Pass=v;p.ApplyPass();});
+   bool auto=false;using(var key=Registry.CurrentUser.OpenSubKey(runKey))if(key!=null)auto=key.GetValue("HifumiPet")!=null;
+   Check(223,266,"开机自启",auto,v=>{try{using(var key=Registry.CurrentUser.CreateSubKey(runKey)){if(v)key.SetValue("HifumiPet","\""+Application.ExecutablePath+"\"");else key.DeleteValue("HifumiPet",false);}}catch{p.recent="开机自启设置未保存。";}});
+   Check(3,299,"Codex 任务联动",j.LinkCodex,v=>{j.LinkCodex=v;p.ToggleLink();});Check(223,299,"平时单击也打开 Codex",j.AlwaysOpen,v=>j.AlwaysOpen=v);
+   Check(3,331,"输入焦点与打字联动",j.FollowTyping,v=>{j.FollowTyping=v;p.Listen(v);});LabelAt(223,331,214,32,j.FollowTyping&&!p.listening&&p.Visible?"键盘联动不可用":"不读取按键内容",9);
+   LabelAt(3,363,440,28,(p.shortcut?"Ctrl + Alt + H 隐藏或显示。":"快捷键已被占用。")+"开启穿透后可右键托盘修改。",9);
+  }
+ }
+}
+
+
+
+
+

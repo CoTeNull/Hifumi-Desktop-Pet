@@ -1,0 +1,16 @@
+/bin/
+/work/
+/obj/
+.vs/
+*.exe
+*.pdb
+*.zip
+*.user
+.env*
+*.bin
+*.log
+*.jsonl
+settings.txt
+companion.xml
+Thumbs.db
+.DS_Store

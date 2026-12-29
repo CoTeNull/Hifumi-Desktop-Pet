@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Xml.Serialization;
+
+public class Todo { public string Title;public bool Done,Rewarded;public DateTime Due; public bool Notified; }
+public class Journal {
+ public string Name="日富美";
+ public int Coins=15,Bond=0,Water=45,Chair=60,Minutes=25,Break=5,Activity=1,Talk=1,Completed,Seconds;
+ public bool FollowTyping=true,LinkCodex=true,AlwaysOpen;
+ public bool Pin=true,Silent,Sound=true,Full=true,Rest,Paused,Pass;
+ public DateTime End,Drink,Stand,LastPet;
+ public List<Todo> Tasks=new List<Todo>();
+}
+partial class Hifumi {
+ Journal life=new Journal();
+ static readonly string journal=Path.Combine(Path.GetDirectoryName(cfg),"companion.xml");
+ Timer heartbeat=new Timer();
+ Home home; Speech speech;
+ bool hidden,covered;
+ int taps;long lastTap=-4000,said,clearAt,hoverAt=-1,nearAgain;
+ string recent="今天也请多关照……";Queue<string> notes=new Queue<string>();
+ bool IsFocusing {get{return life.End!=DateTime.MinValue&&!life.Rest&&!life.Paused;}}
+ bool Busy {get{return panel!=null&&panel.Visible||home!=null&&home.Visible;}}
+ static XmlSerializer xml=new XmlSerializer(typeof(Journal));
+ void Store(){
+  if(simulated.HasValue)return;
+  try{Directory.CreateDirectory(Path.GetDirectoryName(journal));string tmp=journal+".tmp";using(var f=File.Create(tmp))xml.Serialize(f,life);
+   if(File.Exists(journal))File.Replace(tmp,journal,null);else File.Move(tmp,journal);
+  }catch{recent="本次更改未能保存，请检查本地目录。";}
+ }
+ void LoadLife(){
+  if(!File.Exists(journal))fixedPose=-1;
+  if(File.Exists(journal))try{using(var f=File.OpenRead(journal))life=(Journal)xml.Deserialize(f);}catch{recent="上次的记录暂时无法读取。";}
+  if(life.Drink==DateTime.MinValue)life.Drink=DateTime.Now.AddMinutes(life.Water);
+  if(life.Stand==DateTime.MinValue)life.Stand=DateTime.Now.AddMinutes(life.Chair);
+  TopMost=life.Pin;
+ }
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll",EntryPoint="GetWindowLongW")]static extern int GetLong(IntPtr h,int n);
+ [DllImport("user32.dll",EntryPoint="SetWindowLongW")]static extern int SetLong(IntPtr h,int n,int value);
+ [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint code);
+ [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,System.Text.StringBuilder b,int length);
+ bool Fullscreen(){
+  var h=GetForegroundWindow();Rectangle r;if(h==IntPtr.Zero||h==Handle||!GetWindowRect(h,out r))return false;
+  var n=new System.Text.StringBuilder(128);GetClassName(h,n,128);
+  if(n.ToString()=="WorkerW"||n.ToString()=="Progman"||n.ToString()=="Shell_TrayWnd")return false;
+  var a=Screen.FromPoint(center).Bounds;
+  return r.X==a.Left&&r.Y==a.Top&&r.Width==a.Right&&r.Height==a.Bottom;
+ }
+ void ApplyPass(){int flags=GetLong(Handle,-20);SetLong(Handle,-20,life.Pass?flags|32:flags&~32);}
+ bool shortcut;
+ // We register only the keyboard device class. Never request the raw keyboard payload.
+ [StructLayout(LayoutKind.Sequential)]
+ struct DeviceNotice {public ushort page,usage;public uint flags;public IntPtr target;}
+ [DllImport("user32.dll")] static extern bool RegisterRawInputDevices(ref DeviceNotice device,uint count,uint size);
+ bool listening;
+ long typingUntil;
+ bool Typing{get{return life.FollowTyping&&tNow<typingUntil;}}
+ bool Listen(bool on){
+  typingUntil=motionUntil=editorUntil=0;
+  if(on==listening)return true;
+  var device=new DeviceNotice{page=1,usage=6,flags=on?0x100u:1u,target=on?Handle:IntPtr.Zero};
+  if(!RegisterRawInputDevices(ref device,1,(uint)Marshal.SizeOf(typeof(DeviceNotice))))return false;
+  listening=on;return true;
+ }
+ void KeyboardActivity(){
+  if(!life.FollowTyping||hidden||covered||edge!=0||down)return;
+  bool first=tNow>=motionUntil;
+  asleep=false;typingUntil=tNow+((Working||ailyBusy)&&tNow<editorUntil?3200:1800);motionUntil=tNow+220;
+  if(first&&listening){tick.Interval=16;}
+ }
+ protected override void WndProc(ref Message m){
+  if(m.Msg==0xff&&listening)KeyboardActivity();
+  if(m.Msg==0x312&&m.WParam.ToInt32()==711){Toggle();return;}base.WndProc(ref m);
+ }
+ void Toggle(){hidden=!hidden;SyncVisibility();}
+ void SyncVisibility(){
+  if(hidden||covered){if(Visible){HideSpeech();Hide();}return;}
+  if(!Visible){Show();PaintPet();}
+ }
+ void StartLife(){
+  LoadAily();Sprite(18);WarmDrop();if(life.FollowTyping){Sprite(17);Sprite(6);Listen(true);}ToggleLink();shortcut=RegisterHotKey(Handle,711,3,(uint)Keys.H);ApplyPass();
+  heartbeat.Interval=500;heartbeat.Tick+=(s,e)=>Pulse();heartbeat.Start();
+  if(edge!=0){Normal();return;}if(edge==0&&fixedPose<0&&!IsFocusing){Flash(8,3000);if(life.Talk>0)Say(Greeting(DateTime.Now.Hour));}
+  else Normal();
+ }
+ void StopLife(){if(ailyForm!=null)ailyForm.Dispose();Listen(false);watcher=null;if(shown!=null)shown.Dispose();if(outgoing!=null)outgoing.Dispose();foreach(var b in blinkFrames)if(b!=null)b.Dispose();heartbeat.Stop();UnregisterHotKey(Handle,711);Store();HideSpeech();if(speech!=null)speech.Dispose();if(home!=null)home.Dispose();}
+ string Greeting(int hour){return hour<6?"……还醒着呀。明天再继续，好吗？":hour<11?"早……早上好。今天也一起加油。":hour<14?"午饭……记得吃哦。":hour<18?"下午好。要一起画点什么吗？":hour<22?"辛苦了……今天过得怎么样？":"有点困了……你也别太晚哦。";}
+ [StructLayout(LayoutKind.Sequential)]struct LastAction{public uint size,time;}
+ [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastAction data);
+ uint idleMs;bool asleep;int previousHour=DateTime.Now.Hour;
+ void Presence(){
+  var data=new LastAction{size=8};
+  if(GetLastInputInfo(ref data))idleMs=unchecked((uint)Environment.TickCount-data.time);
+  UpdateIdle(idleMs);
+ }
+ long sleepAt;
+ void UpdateIdle(uint elapsed){
+  if(elapsed<180000||fixedPose>=0||IsFocusing){
+   if(asleep){asleep=false;Normal();if(!Working&&!Laptop&&fixedPose<0&&!IsFocusing)Flash(8,1600);}
+   return;
+  }
+  if(hidden||covered||edge!=0||down||asleep)return;
+  asleep=true;sleepAt=tNow+2300;editorUntil=typingUntil=motionUntil=0;
+
+
+ }
+ int RestTime(){return life.Activity==2?rng.Next(6000,11000):life.Activity==0?rng.Next(35000,55000):rng.Next(15000,25000);}
+ long blinkAt=2600; bool blinking;
+ Bitmap[] blinkFrames=new Bitmap[2];
+ Bitmap Blink(int s){
+  if(blinkFrames[s]!=null)return blinkFrames[s];
+  int saved=style;style=s;
+  Bitmap idle=Sprite(0),smile=Sprite(1);
+  var blink=new Bitmap(idle);
+  using(var g=Graphics.FromImage(blink)){
+   var eyes=s==0?new Rectangle(176,95,91,50):new Rectangle(184,47,45,24);
+   g.DrawImage(smile,eyes,eyes,GraphicsUnit.Pixel);
+  }
+  style=s;return blinkFrames[s]=blink;
+ }
+ void PoseFrame(Graphics g,Bitmap b,int w,int h,long t,int id){
+  Breathe(g,blinking&&id==0&&b==Sprite(0)?Blink(style):b,w,h,t);
+ }
+ void Live(long t){
+  if(dropped)return;
+  SeatClock(t);
+  if(hidden||covered||Laptop||asleep||Working||tNow<celebrate||IsFocusing||t<sitUntil||ailyBusy)return;
+  blinking=pose==0&&t>=blinkAt&&t<blinkAt+155;if(t>=blinkAt+155)blinkAt=t+rng.Next(3100,6500);
+  if(panel!=null&&panel.Visible)return;
+  if(fixedPose<0&&!IsFocusing&&pose==0&&Actual().Contains(Pointer)&&t>nearAgain){
+   if(hoverAt<0)hoverAt=t;
+   if(t-hoverAt>1450){Flash(5,2000);nearAgain=t+19000;hoverAt=-1;}
+  }else hoverAt=-1;
+  if(t<until)return;
+  if(fixedPose>=0||IsFocusing){Normal();return;}
+
+
+  if(pose==2){Flash(3,2800);Chatter("消息  ·  刚才它在我手心睡着啦 (｡･ω･｡)");return;}
+  if(pose==13){Flash(1,1600);return;}
+  if(pose==4){Flash(3,3000);Chatter("刚才没好意思说……谢谢你呀 (〃▽〃)");return;}
+  if(pose!=0){Normal();return;}
+  int[] acts={2,6,3,5,8,16};int id=acts[rng.Next(acts.Length)];
+
+  Flash(id,id==6?10000:5600);
+  if(id==2)Chatter(life.Bond>=12?"宗次郎……好像记得你的声音呢。":"嘘……宗次郎睡着了。");
+  if(id==3)Chatter("消息  ·  今天的进度也很棒！(๑•̀ㅂ•́)و");
+
+  if(id==6)Chatter("这条线……再改一点点。");
+  if(id==8)Chatter(Greeting(DateTime.Now.Hour));
+ }
+ void Chatter(string text){if(life.Talk>0&&tNow-said>(life.Talk==1?65000:22000))Say(text);}
+ void Tap(){
+  taps=tNow-lastTap<1800?taps+1:1;lastTap=tNow;
+  if(taps>=4){Flash(14,2900);Say("……再戳的话，我要躲起来了。");return;}
+  if(taps>1){Flash(4,2300);Say("别、别一直看着我……");return;}
+  bool head=press.Y<center.Y-H*(style==0?.135:.29);
+  if(head&&(DateTime.Now-life.LastPet).TotalMinutes>=1){life.Bond++;life.LastPet=DateTime.Now;Store();}
+  Flash(head?1:5,2200);Say(head?(life.Bond>9?"……能再摸一下吗？":"嗯……有点痒。"):"诶……找我吗？");
+ }
+ void Snack(){
+  if(life.Coins<3){Say("金币不够啦。完成一条待办就够了。");return;}
+  life.Coins-=3;life.Bond+=2;Store();if(edge!=0)Reset();Flash(13,3900);Say("曲奇……好好吃。给你留一半。");
+ }
+ void Complete(Todo t){
+  t.Done=!t.Done;if(t.Done&&!t.Rewarded){t.Rewarded=true;life.Coins+=3;life.Bond++;Flash(1,2300);Say("做到了！又完成一件事啦。  +3 金币");}Store();
+ }
+ void BeginFocus(bool rest){
+  if(!rest){asleep=false;if(edge!=0)Reset();}sitUntil=0;standSince=tNow;
+  life.Rest=rest;life.Paused=false;life.End=DateTime.Now.AddMinutes(rest?life.Break:life.Minutes);Normal();Store();
+  Say(rest?"起来伸个懒腰吧。":"我坐在这里……陪你一起专注。");
+ }
+ void StopFocus(){life.End=DateTime.MinValue;life.Paused=life.Rest=false;Normal();Store();}
+ int LeftSeconds(){return life.Paused?life.Seconds:Math.Max(0,(int)Math.Ceiling((life.End-DateTime.Now).TotalSeconds));}
+ void PauseFocus(){if(!life.Paused){life.Seconds=LeftSeconds();life.Paused=true;}else{life.End=DateTime.Now.AddSeconds(life.Seconds);life.Paused=false;}Normal();Store();}
+ void Due(DateTime now){
+  bool dirty=false;
+  if(!life.Paused&&life.End!=DateTime.MinValue&&now>=life.End){
+   if(life.Rest){life.End=DateTime.MinValue;life.Rest=false;notes.Enqueue("休息结束啦。准备好了再开始吧。");}
+   else{life.Completed++;life.Coins+=10;life.Bond+=2;life.Rest=true;life.End=now.AddMinutes(life.Break);notes.Enqueue("专注完成！ +10 金币，休息 "+life.Break+" 分钟吧。");}
+   Normal();dirty=true;
+  }
+  foreach(var item in life.Tasks)if(!item.Done&&!item.Notified&&item.Due!=DateTime.MinValue&&now>=item.Due){item.Notified=true;notes.Enqueue("别忘了……"+item.Title);dirty=true;}
+  if(!life.Silent&&!covered&&!IsFocusing&&life.Water>0&&now>=life.Drink){life.Drink=now.AddMinutes(life.Water);notes.Enqueue("喝口水吧……我也一起。");dirty=true;}
+  if(!life.Silent&&!covered&&!IsFocusing&&life.Chair>0&&now>=life.Stand){life.Stand=now.AddMinutes(life.Chair);notes.Enqueue("坐了好久……起来伸个懒腰吧。");dirty=true;}
+  if(dirty)Store();
+ }
+ void Pulse(){
+  var now=DateTime.Now;
+  if(!down){covered=life.Full&&Fullscreen();SyncVisibility();}
+  Scan();TellDone();PollAily();
+  Presence();if(tNow>clearAt)HideSpeech();
+  Due(now);
+  if(now.Hour!=previousHour){
+   previousHour=now.Hour;
+   if(!IsFocusing&&!covered&&!hidden&&!down&&!life.Silent&&life.Talk>0&&fixedPose<0&&edge==0){
+    if(now.Hour==18){Flash(8,4200);Say("到傍晚了……今天也辛苦啦。");}
+    if(now.Hour==23){Say("已经很晚了……我陪你收个尾吧。");}
+   }
+  }
+  if(notes.Count>0&&!covered&&!life.Silent&&!down&&tNow>=clearAt){
+   string msg=notes.Dequeue();if(edge==0&&!hidden&&fixedPose<0)Flash(msg.StartsWith("喝")?16:8,4600);
+   Say(msg,true);
+  }
+  if(home!=null&&home.Visible)home.RefreshStatus();
+  if(panel!=null&&panel.Visible)panel.Invalidate();
+  tray.Text=life.Name+(Working?" · Codex 思考中":life.End==DateTime.MinValue?" · 右键设置，双击找回":(life.Rest?" · 休息 ":" · 专注 ")+TimeText());
+ }
+ string TimeText(){int s=LeftSeconds();return (s/60).ToString("00")+":"+(s%60).ToString("00");}
+}
+
+
+
+
+
+
+
+
+
+
