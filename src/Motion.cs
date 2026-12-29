@@ -19,7 +19,7 @@ partial class Hifumi {
   offsetX=w/2-(int)Math.Round(x*w);offsetY=H/2-(int)Math.Round(y*H);
  }
  void Animate(long t){
-   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<1400||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:48;
+   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<(life.ShakeSit?ShoesGone:1400)||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:48;
    PaintPet();
  }
  void Breathe(Graphics g,Bitmap b,int w,int h,long t){
@@ -264,7 +264,7 @@ partial class Hifumi {
    if(shown==null||shown.Size!=canvas.Size){if(shown!=null)shown.Dispose();shown=new Bitmap(canvas.Width,canvas.Height,PixelFormat.Format32bppPArgb);}
    using(var g=Graphics.FromImage(shown)){g.CompositingMode=CompositingMode.SourceCopy;g.DrawImageUnscaled(canvas,0,0);}
   }else previous=-1;
-  if(dropped&&!drag&&edge==0)using(var shoes=Graphics.FromImage(canvas))DrawShoes(shoes,r.Width,r.Height,tNow,selected);
+  if(dropped&&!drag&&edge==0&&(!life.ShakeSit||tNow-dropAt<ShoesGone))using(var shoes=Graphics.FromImage(canvas))DrawShoes(shoes,r.Width,r.Height,tNow,selected);
   return canvas;
  }
  void PaintPet(){Rectangle r;using(var canvas=Frame(out r))Present(canvas,r.Location);PlaceSpeech(r);}

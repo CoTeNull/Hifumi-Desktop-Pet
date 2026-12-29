@@ -112,6 +112,28 @@ partial class Hifumi {
   // (screen right) foot is still in a sock. Never cross the already shod foot.
   return side<0?(skin==0?.666:.691):(skin==0?.807:.768);
  }
+ // Both throws and shakes reach the seated pose at drop age 1210 ms.
+ const int ShoeFadeAt=1450,ShoeStagger=105,ShoeFadeMs=460;
+ const int ShoesGone=ShoeFadeAt+ShoeStagger+ShoeFadeMs;
+ static double ShoeFade(long age,int side){
+  return Ease((age-ShoeFadeAt-(side>0?ShoeStagger:0))/(double)ShoeFadeMs);
+ }
+ static void SettleShoe(Graphics g,float x,float y,float length,float angle,int facing,double fade){
+  if(fade<=0){Slipper(g,x,y,length,angle,facing);return;}
+  if(fade>=1)return;
+  // Fade the whole slipper as one layer so its outlines never show through the bow.
+  int pad=(int)Math.Ceiling(length*.72)+2;
+  using(var layer=new Bitmap(pad*2,pad*2,PixelFormat.Format32bppPArgb))
+  using(var attr=new ImageAttributes()){
+   float size=length*(1-.32f*(float)fade);
+   using(var brush=Graphics.FromImage(layer)){
+    brush.SmoothingMode=SmoothingMode.AntiAlias;
+    Slipper(brush,pad+x-(int)x,pad+y-(int)y+(length-size)*.24f,size,angle,facing);
+   }
+   attr.SetColorMatrix(new ColorMatrix{Matrix33=1-(float)fade});
+   g.DrawImage(layer,new Rectangle((int)x-pad,(int)y-pad,pad*2,pad*2),0,0,pad*2,pad*2,GraphicsUnit.Pixel,attr);
+  }
+ }
  void DrawShoes(Graphics g,int w,int h,long t,int framePose){
   g.SmoothingMode=SmoothingMode.AntiAlias;
   long age=t-dropAt,up=riseAt<0?-1:t-riseAt;
@@ -133,7 +155,7 @@ partial class Hifumi {
     if(d<0&&reach>.35){facing=1;angle=18*(1-reach);}
     if(d>0)y+=.018*Ease(reach);
    }
-   Slipper(g,(float)(x*w),(float)(y*h),h*(style==0?.083f:.074f),(float)angle,facing);
+   SettleShoe(g,(float)(x*w),(float)(y*h),h*(style==0?.083f:.074f),(float)angle,facing,life.ShakeSit?ShoeFade(age,d):0);
   }
  }
  static int ReleaseTest(){
@@ -156,8 +178,35 @@ partial class Hifumi {
   }
   return 0;
  }
+ static int ShoeFadeTest(){
+  using(var p=new Hifumi(true))using(var chart=new Bitmap(880,224))using(var view=Graphics.FromImage(chart)){
+   view.Clear(Color.LavenderBlush);
+   p.life.ShakeSit=true;p.dropAt=0;
+   for(int skin=0;skin<2;skin++)for(int mode=0;mode<2;mode++){
+    p.style=skin;p.thrown=mode==1;
+    int last=int.MaxValue,col=0;
+    foreach(int age in new[]{1400,1650,1820,ShoesGone,4200}){
+     using(var b=new Bitmap(220,264))using(var g=Graphics.FromImage(b)){
+      p.DrawShoes(g,220,264,age,18);
+      int alpha=0;
+      for(int y=230;y<264;y++)for(int x=0;x<220;x++)alpha+=b.GetPixel(x,y).A;
+      if((age>=ShoesGone)!=(alpha==0)||alpha>last||age<ShoesGone&&alpha==last)return 190;
+      last=alpha;
+      if(mode==0&&col<4){
+       var clip=new Rectangle(col*220,skin*112,220,112);
+       view.SetClip(clip);view.DrawImage(p.Sprite(18),clip.X,clip.Bottom-264,220,264);
+       view.DrawImageUnscaled(b,clip.X,clip.Bottom-264);view.ResetClip();
+      }
+      col++;
+     }
+    }
+   }
+   chart.Save("work/shoe-fade.png",ImageFormat.Png);
+  }
+  return 0;
+ }
  static int FallTest(){
-  int check=ReleaseTest();if(check!=0)return check;
+  int check=ShoeFadeTest();if(check!=0)return check;check=ReleaseTest();if(check!=0)return check;
   using(var p=new Hifumi(true))using(var contact=new Bitmap(1260,880))using(var gg=Graphics.FromImage(contact)){
    gg.Clear(Color.LavenderBlush);p.area=new Rectangle(0,0,1920,1080);p.center=new Point(800,600);p.scale=3;
    int[] moments={160,300,320,490,720,800,820,1000};
