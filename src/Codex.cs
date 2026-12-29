@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Collections.Generic;
@@ -100,21 +100,22 @@ partial class Hifumi {
  Tracker watcher;int polling;
  int jobs;string currentThread,latestDone;
  bool connected,readError,checking;
- long acknowledge,celebrate;
+ long celebrate;
  Queue<string> finished=new Queue<string>();
  bool Working{get{return life.LinkCodex&&jobs>0;}}
- bool ClickCodex{get{return life.LinkCodex&&(Working||acknowledge>tNow||life.AlwaysOpen);}}
+ bool ClickCodex{get{return life.LinkCodex&&(Working||Pending||life.AlwaysOpen);}}
  string CodeStatus(){
   if(!life.LinkCodex)return "联动已关闭";
   if(checking)return "检查本地任务…";
+  if(Pending)return life.Results.Count+" 条完成  ·  查看结果";
   if(Working)return "正在思考  ·  "+jobs+" 个任务";
   if(!connected||readError)return "暂时无法读取任务";
-  if(latestDone!=null)return "任务完成  ·  查看结果";
+
   return "等待任务";
  }
  void ToggleLink(){
   watcher=life.LinkCodex?new Tracker(SessionRoot(),DateTime.UtcNow):null;
-  checking=life.LinkCodex;connected=readError=false;jobs=0;currentThread=latestDone=null;acknowledge=celebrate=0;finished.Clear();HideSpeech();
+  checking=life.LinkCodex;connected=readError=false;jobs=0;currentThread=latestDone=null;celebrate=0;finished.Clear();HideSpeech();RefreshResult();
   if(watcher!=null)Scan();
  }
  void Scan(){
@@ -128,25 +129,36 @@ partial class Hifumi {
  }
  void UpdateLink(Tracker.Result r){
   checking=false;connected=r.available;readError=r.failed;
-  if(r.count>0&&jobs==0){acknowledge=0;latestDone=null;celebrate=0;}
+  if(r.count>0&&jobs==0)celebrate=0;
   jobs=r.count;currentThread=r.running;
   foreach(string id in r.done)finished.Enqueue(id);
   if(panel!=null&&panel.Visible)panel.Invalidate();
  }
  void TellDone(){
-  if(finished.Count==0||life.Silent||covered||down||tNow<celebrate)return;
-  latestDone=finished.Dequeue();acknowledge=tNow+120000;celebrate=tNow+5200;
-  Say("Codex 任务完成！"+(life.Pass?" 右键托盘查看结果":" 点我查看结果。"),true);
+  bool added=false;
+  while(finished.Count>0){
+   string id=finished.Dequeue();Guid g;
+   if(Guid.TryParseExact(id,"D",out g)&&!life.Results.Contains(id)){life.Results.Add(id);added=true;}
+  }
+  if(added){Store();announceResult=true;}
+  if(announceResult&&Pending&&!life.Silent&&!covered&&!down){
+   announceResult=false;celebrate=tNow+5200;
+   if(!simulated.HasValue){
+    if(life.Sound)System.Media.SystemSounds.Asterisk.Play();
+    if(hidden)tray.ShowBalloonTip(8000,life.Name,"Codex 任务完成，点击查看结果。",ToolTipIcon.Info);
+   }
+  }
+  RefreshResult();
  }
  static string Link(string id){Guid g;return Guid.TryParseExact(id,"D",out g)?"codex://threads/"+g.ToString("D"):"codex://launch";}
  void OpenCodex(){
-  string id=acknowledge>tNow?latestDone:currentThread??latestDone;
+  string id=Pending?life.Results[0]:currentThread??latestDone;
   try{Process.Start(new ProcessStartInfo(Link(id)){UseShellExecute=true});}
   catch{
    try{Process.Start("explorer.exe",@"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App");}
    catch{Say("没有找到 Codex，请检查安装。");return;}
   }
-  acknowledge=celebrate=0;HideSpeech();
+  ConfirmResult();
  }
  int DisplayPose {get{return dropped?DropPose(tNow):Seated?SeatPose:Typing?17:tNow<celebrate?1:asleep?(tNow<sleepAt?7:15):tNow<ailyNotice?3:Working||ailyBusy?6:Laptop?17:tNow<sitUntil?18:pose;}}
  void Progress(Graphics g,int w,int h,long t,bool dock){
@@ -163,10 +175,3 @@ partial class Hifumi {
   }g.Restore(old);
  }
 }
-
-
-
-
-
-
-

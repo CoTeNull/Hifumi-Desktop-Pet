@@ -4,7 +4,7 @@ try {
     & .\build.ps1
     foreach ($test in 'fall','aily','input','link','life','render','motion','anchor','seam','auto','') {
         $flag = if ($test) { "--$test-test" } else { '--test' }
-        & .\bin\Hifumi-3.2.exe $flag | Out-Null
+        & .\bin\Hifumi-3.3.exe $flag | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "$flag failed ($LASTEXITCODE)" }
         Write-Output "$flag passed"
     }

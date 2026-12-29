@@ -10,7 +10,7 @@
 ## 2　授权你的智能体
 进入 Aily，打开目标智能体的编辑页。选择「使用渠道」→「Open API」，勾选「应用身份」，将上一步的 App ID 加入可调用应用范围。空名单会拒绝调用。
 
-找到该智能体的 Agent ID，填入第三项。它是团队智能体 API 路径 /agents/{agent_id}/ 中的标识，不是自建应用的 App ID、机器人名称或整个网址。若找不到此渠道，请先确认企业已开通团队智能体 Open API。
+请在浏览器打开智能体开发后台。若地址栏为 https://企业域名.feishu.cn/ai/custom_agent/agent_XXXX/builder/persona，第三项就填 agent_XXXX。也可直接粘贴完整的飞书开发后台网址，桌宠会在本机提取 ID。聊天名片不显示这个编号，自建应用的 App ID 不能代替它。若找不到此渠道，请先确认企业已开通团队智能体 Open API。
 
 ## 3　验证连接
 先不勾选收件箱，点击「连接并保存」。进入对话页后，发送「请回复连接成功」，收到回复即可继续提问。桌宠以应用身份发起独立会话，能做哪些事取决于智能体和应用权限。
@@ -43,4 +43,3 @@
 - [通过 Open API 调用智能体](https://aily.feishu.cn/hc/1u7kleqg_t973w36g)
 - [自建应用访问令牌](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/tenant_access_token)
 - [查询多维表格记录](https://open.feishu.cn/document/server-docs/docs/bitable-v1/app-table-record/search)
-

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -103,7 +103,7 @@ partial class Hifumi {
     if(pet.life.End==DateTime.MinValue)pet.BeginFocus(false);else pet.PauseFocus();
     pet.PaintPet();Invalidate();return;
    }
-   if(n==11){pet.life.Silent=!pet.life.Silent;pet.Store();pet.HideSpeech();Invalidate();return;}
+   if(n==11){pet.life.Silent=!pet.life.Silent;pet.Store();pet.HideSpeech();pet.RefreshResult();Invalidate();return;}
    Hide();
    if(n==1)pet.OpenCodex();
    if(n==2)pet.OpenAily();
@@ -154,12 +154,7 @@ partial class Hifumi {
  void Setup(){
   tray=new NotifyIcon{Icon=TrayFace(),Text="日富美 · 右键设置，双击找回",Visible=true};
   tray.MouseUp+=(s,e)=>{if(e.Button==MouseButtons.Right)Options();};
-  tray.BalloonTipClicked+=(s,e)=>{if(ailyNotice>tNow)OpenAily();else if(acknowledge>tNow)OpenCodex();};
+  tray.BalloonTipClicked+=(s,e)=>{if(Pending)OpenCodex();else if(ailyNotice>tNow)OpenAily();};
   tray.DoubleClick+=(s,e)=>{hidden=false;Show();Reset();PaintPet();Save();};
  }
 }
-
-
-
-
-

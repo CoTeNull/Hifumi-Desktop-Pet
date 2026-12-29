@@ -6,8 +6,9 @@ using System.IO;
 using Microsoft.Win32;
 partial class Hifumi {
  class Speech:Form{
+  public bool Clickable;
   protected override bool ShowWithoutActivation{get{return true;}}
-  protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x080800a0;return p;}}
+  protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=Clickable?0x08080080:0x080800a0;return p;}}
   public Speech(){FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;ShowInTaskbar=false;TopMost=true;Opacity=.98;DoubleBuffered=true;Font=new Font("Microsoft YaHei UI",10);BackColor=Color.FromArgb(255,248,250);ForeColor=Color.FromArgb(89,44,66);}
   public void Line(string t){
    Text=t;var s=TextRenderer.MeasureText(t,Font,new Size(245,250),TextFormatFlags.WordBreak);
@@ -26,9 +27,11 @@ partial class Hifumi {
  }
  void HideSpeech(){if(speech!=null&&speech.Visible)speech.Hide();}
  void PlaceSpeech(Rectangle r){
+  PositionResult(r);
   if(speech==null||tNow>=clearAt)return;
   int x=r.Left+(r.Width-speech.Width)/2,y=r.Top-speech.Height-7;
   if(y<area.Top){x=r.Left+r.Width/2<area.Left+area.Width/2?r.Right:r.Left-speech.Width;y=r.Top+10;}
+  if(resultBubble!=null&&resultBubble.Visible){int above=resultBubble.Top-speech.Height-5;y=above>=area.Top?above:Math.Max(r.Bottom,resultBubble.Bottom)+5;}
   var pos=new Point(Clip(x,area.Left,area.Right-speech.Width),Clip(y,area.Top,area.Bottom-speech.Height));if(speech.Location!=pos)speech.Location=pos;
  }
  void OpenHome(int page=0,int reminder=0){if(home==null||home.IsDisposed)home=new Home(this);home.Page(page);home.Show();home.Activate();home.Pick(reminder);home.RefreshStatus();}
@@ -146,7 +149,7 @@ partial class Hifumi {
    LabelAt(3,121,90,27,"活跃度");Choice(3,150,j.Activity,new[]{"安静","适中","活泼"},v=>{j.Activity=v;p.Normal();});
    LabelAt(224,121,90,27,"主动说话");Choice(224,150,j.Talk,new[]{"关闭","偶尔","经常"},v=>j.Talk=v);
    Check(3,194,"保持置顶",j.Pin,v=>{j.Pin=v;p.TopMost=v;});Check(223,194,"提醒音效",j.Sound,v=>j.Sound=v);
-   Check(3,230,"全屏时隐藏",j.Full,v=>j.Full=v);Check(223,230,"免打扰",j.Silent,v=>{j.Silent=v;if(v)p.HideSpeech();});
+   Check(3,230,"全屏时隐藏",j.Full,v=>j.Full=v);Check(223,230,"免打扰",j.Silent,v=>{j.Silent=v;if(v)p.HideSpeech();p.RefreshResult();});
    Check(3,266,"鼠标穿透",j.Pass,v=>{j.Pass=v;p.ApplyPass();});
    bool auto=false;var simulatedPoint=p.simulated;if(!simulatedPoint.HasValue)using(var key=Registry.CurrentUser.OpenSubKey(runKey))if(key!=null)auto=key.GetValue("HifumiPet")!=null;
    Check(223,266,"开机自启",auto,v=>{try{using(var key=Registry.CurrentUser.CreateSubKey(runKey)){if(v)key.SetValue("HifumiPet","\""+Application.ExecutablePath+"\"");else key.DeleteValue("HifumiPet",false);}}catch{p.recent="开机自启设置未保存。";}});

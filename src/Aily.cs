@@ -169,7 +169,7 @@ partial class Hifumi {
  }
  void HeaderA(string title){
   while(ailyForm.Controls.Count>0)ailyForm.Controls[0].Dispose();
-  AddA(new Label{Text=title,Font=new Font("Microsoft YaHei UI",21,FontStyle.Bold,GraphicsUnit.Pixel)},21,17,270,36);
+  AddA(new Label{Text=title,Font=new Font("Microsoft YaHei UI",21,FontStyle.Bold,GraphicsUnit.Pixel)},21,17,title=="飞书 Aily"?116:265,36);
   ailyState=AddA(new Label{Text=inboxStatus},22,473,435,55);
  }
  const string AilyDocs="https://aily.feishu.cn/hc/1u7kleqg_t973w36g";
@@ -204,18 +204,30 @@ partial class Hifumi {
   f.KeyPreview=true;f.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)f.Close();};return f;
  }
  void ShowGuide(){using(var f=MakeGuide())f.ShowDialog(ailyForm);}
+ static string AgentFromInput(string text){
+  string value=text.Trim();
+  Uri u;
+  if(!Uri.TryCreate(value,UriKind.Absolute,out u))return value;
+  if(u.Scheme!="https"||!(u.Host.EndsWith(".feishu.cn",StringComparison.OrdinalIgnoreCase)||u.Host=="feishu.cn"))return "";
+  var m=Regex.Match(u.AbsolutePath,@"/ai/custom_agent/(agent_[a-zA-Z0-9_-]+)(?:/|$)");
+  return m.Success?m.Groups[1].Value:"";
+ }
  static bool CanConnect(Agent a,bool sync){return a.Ready&&(!sync||Agent.Valid(a.book)&&Agent.Valid(a.table));}
  void ConfigView(){
   HeaderA("连接飞书 Aily");
   GuideLink(ailyForm,"操作手册  ›",343,14,116,ShowGuide);
   AddA(new Label{Text="只需填写以下三项即可对话。凭证在本机加密保存。"},22,55,440,26);
   var fields=new TextBox[5];var values=new[]{agent.app,agent.secret,agent.id,agent.book,agent.table};
-  var titles=new[]{"自建应用 App ID","应用密钥 App Secret","智能体 Agent ID","多维表格 App Token","数据表 Table ID"};
+  var titles=new[]{"自建应用 App ID","应用密钥 App Secret","智能体 Agent ID 或开发后台网址","多维表格 App Token","数据表 Table ID"};
   var inbox=new CheckBox{Name="inbox",Text="启用多维表格收件箱（可选）",Checked=agent.table!=""};
   for(int i=0;i<3;i++){
-   AddA(new Label{Text=titles[i]},22,89+i*60,420,22);
+   AddA(new Label{Text=titles[i]},22,89+i*60,308,22);
    fields[i]=AddA(new TextBox{Text=values[i],UseSystemPasswordChar=i==1,AccessibleName=titles[i]},22,112+i*60,430,28);
   }
+  GuideLink(ailyForm,"在哪里找？",344,203,110,delegate{
+   MessageBox.Show(ailyForm,"在浏览器打开目标智能体的开发后台。\n\n地址栏示例\n…/ai/custom_agent/agent_XXXX/builder/persona\n\n复制 agent_XXXX，或直接粘贴完整开发网址。飞书聊天名片不显示该 ID。若只有应用 ID，请核对是否为团队智能体。","在哪里找到 Agent ID");
+  }).BringToFront();
+  fields[2].Leave+=(s,e)=>{string id=AgentFromInput(fields[2].Text);if(Agent.Valid(id))fields[2].Text=id;};
   AddA(inbox,22,272,425,28);
   AddA(new Label{Text="接收工作流写入的提醒，每 30 秒检查一次。不会读取私聊。"},22,303,440,43);
   var extra=AddA(new Panel(),21,345,434,69);
@@ -230,7 +242,8 @@ partial class Hifumi {
   inbox.CheckedChanged+=(s,e)=>toggle();toggle();
   AButton("连接并保存",22,427,144,delegate{
    if(ailyBusy||inboxBusy)return;
-   var a=new Agent{app=fields[0].Text.Trim(),secret=fields[1].Text.Trim(),id=fields[2].Text.Trim(),book=inbox.Checked?fields[3].Text.Trim():"",table=inbox.Checked?fields[4].Text.Trim():""};
+   var a=new Agent{app=fields[0].Text.Trim(),secret=fields[1].Text.Trim(),id=AgentFromInput(fields[2].Text),book=inbox.Checked?fields[3].Text.Trim():"",table=inbox.Checked?fields[4].Text.Trim():""};
+   if(!Agent.Valid(a.id)||a.id.StartsWith("cli_")||a.id==a.app){ailyState.Text="请检查智能体开发后台网址，或点击「在哪里找？」。";return;}
    if(!CanConnect(a,inbox.Checked)){ailyState.Text="请填写前三项。启用收件箱时，请同时填写两个表格标识。";return;}
    if(a.app==agent.app&&a.id==agent.id&&a.table==agent.table&&a.book==agent.book)a.seen=new List<string>(agent.seen);
    RunAgent(a,null,true);
@@ -262,6 +275,7 @@ partial class Hifumi {
  }
  static int AilyTest(){
   var a=new Agent{app="cli_demo",id="agent_demo",secret="test"};
+  if(AgentFromInput("https://demo.feishu.cn/ai/custom_agent/agent_demo/builder/persona?test=1")!="agent_demo"||AgentFromInput("https://demo.feishu.cn/other")!=""||AgentFromInput("agent_demo")!="agent_demo")return 91;
   if(!CanConnect(a,false)||CanConnect(a,true))return 90;
   int n=0;
   a.fake=delegate(string path,object body){

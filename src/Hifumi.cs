@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -145,7 +145,7 @@ partial class Hifumi:Form {
    edge=Nearest(p,area,0,0,H,originEdge==0?-1:originEdge);if(edge==0&&area.Bottom-p.Y<H*.18)edge=4;
    center=edge==0?new Point(p.X+offsetX,p.Y+offsetY):p;Clamp();
    ReleasePet(tNow,press,p);waitExit=edge!=0;hover=edge==0?0:1;leave=0;Normal();Save();
-  }else if(ailyNotice>tNow){OpenAily();}else if(ClickCodex){OpenCodex();}else if(edge!=0){hover=1;waitExit=false;leave=clock.ElapsedMilliseconds+600;}
+  }else if(Pending){OpenCodex();}else if(ailyNotice>tNow){OpenAily();}else if(ClickCodex){OpenCodex();}else if(edge!=0){hover=1;waitExit=false;leave=clock.ElapsedMilliseconds+600;}
   else Tap();
   tick.Interval=dropped?16:edge==0?55:22;PaintPet();
  }
@@ -302,26 +302,3 @@ partial class Hifumi:Form {
 bool first;using(var mutex=new Mutex(true,"HifumiDesktopV1",out first)){if(!first){MessageBox.Show("日富美已经在运行了。请从托盘退出旧版，再打开新版。","日富美");return 0;}Application.EnableVisualStyles();Application.Run(new Hifumi());}return 0;
  }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

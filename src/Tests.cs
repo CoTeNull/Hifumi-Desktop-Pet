@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
@@ -39,7 +39,23 @@ partial class Hifumi {
    string end=ev("task_complete",4);File.AppendAllText(a,end.Substring(0,70));if(tr.Poll().count!=1)return 14;
    File.AppendAllText(a,end.Substring(70));app.UpdateLink(tr.Poll());app.TellDone();
    if(app.DisplayPose!=1||app.latestDone!=id||!app.ClickCodex||tr.Poll().done.Count!=0||Link(id)!="codex://threads/"+id)return 15;
-   app.previewTime+=121000;if(app.ClickCodex)return 16;
+   app.previewTime+=86400000;app.TellDone();if(!app.ClickCodex||!app.ShouldDisplayResult)return 16;
+   app.UpdateLink(new Tracker.Result{count=1,running=other,available=true});
+   if(!app.Pending||app.life.Results[0]!=id)return 37;
+   app.life.Silent=true;app.TellDone();if(!app.Pending||app.ShouldDisplayResult)return 38;
+   app.life.Silent=false;app.covered=true;if(!app.Pending||app.ShouldDisplayResult)return 39;
+   app.covered=false;app.HideSpeech();app.Normal();if(!app.ShouldDisplayResult)return 40;
+   app.finished.Enqueue(other);app.TellDone();if(app.life.Results.Count!=2)return 41;
+   using(var ms=new MemoryStream()){xml.Serialize(ms,app.life);ms.Position=0;app.life=(Journal)xml.Deserialize(ms);}
+   if(!app.Pending||app.life.Results[0]!=id||!IsCodexDesktop("ChatGPT")||!IsCodexDesktop("codex")||IsCodexDesktop("Chrome"))return 42;
+   app.ConfirmResult();if(!app.Pending||app.life.Results[0]!=other)return 43;
+   app.ConfirmResult();if(app.Pending)return 44;
+   app.UpdateLink(new Tracker.Result{count=0,available=true});if(app.ClickCodex)return 45;
+   app.WatchResults(true);if(!app.watchClicks)return 46;app.WatchResults(false);
+   using(var badge=new Speech{Clickable=true}){
+    badge.Location=new Point(-10000,-10000);badge.Line("Codex 任务完成 · 查看结果");badge.Show();badge.Refresh();
+    using(var pic=new Bitmap(badge.Width,badge.Height)){badge.DrawToBitmap(pic,badge.ClientRectangle);pic.Save("work/notice.png",System.Drawing.Imaging.ImageFormat.Png);}
+   }
    app.life.LinkCodex=false;app.KeyboardActivity();if(app.DisplayPose!=17)return 35;
    app.previewTime+=1801;if(app.DisplayPose!=app.pose)return 36;
   }return 0;
@@ -85,17 +101,3 @@ partial class Hifumi {
   return 0;
  }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
