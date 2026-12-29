@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Collections.Generic;
@@ -18,6 +18,7 @@ partial class Hifumi {
    internal DateTime since,activity;
   }
   public class Result {
+   public Dictionary<string,DateTime> times=new Dictionary<string,DateTime>();
    public List<string> done=new List<string>();
    public int count;public bool available,failed;
    public string running;
@@ -44,7 +45,7 @@ partial class Hifumi {
    if(kind=="task_started"){f.active=id;f.since=dt;f.activity=dt;return;}
    if(f.active==null||id!=""&&f.active!=""&&f.active!=id)return;
    f.active=null;
-   if(kind=="task_complete"&&dt>=opened)output.done.Add(thread);
+   if(kind=="task_complete"&&dt>=opened){output.times[thread]=dt;output.done.Add(thread);}
   }
   void ReadNew(string path,CursorState f,string thread,Result output){
    using(var io=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
@@ -89,7 +90,7 @@ partial class Hifumi {
      }
     }catch(IOException){output.failed=true;}catch(UnauthorizedAccessException){output.failed=true;}
    }
-   return output;
+   output.done.Sort((a,b)=>output.times[a].CompareTo(output.times[b]));return output;
   }
  }
  static string SessionRoot(){
@@ -138,7 +139,7 @@ partial class Hifumi {
   bool added=false;
   while(finished.Count>0){
    string id=finished.Dequeue();Guid g;
-   if(Guid.TryParseExact(id,"D",out g)&&!life.Results.Contains(id)){life.Results.Add(id);added=true;}
+   if(Guid.TryParseExact(id,"D",out g)){life.Results.Remove(id);life.Results.Insert(0,id);latestDone=id;chatFirst=false;added=true;}
   }
   if(added){Store();announceResult=true;}
   if(announceResult&&Pending&&!life.Silent&&!covered&&!down){
@@ -151,16 +152,28 @@ partial class Hifumi {
   RefreshResult();
  }
  static string Link(string id){Guid g;return Guid.TryParseExact(id,"D",out g)?"codex://threads/"+g.ToString("D"):"codex://launch";}
+ string TargetThread{get{return Pending?life.Results[0]:currentThread??latestDone;}}
  void OpenCodex(){
-  string id=Pending?life.Results[0]:currentThread??latestDone;
+  string id=TargetThread;
   try{Process.Start(new ProcessStartInfo(Link(id)){UseShellExecute=true});}
   catch{
+   if(id!=null){Say("未能打开对应对话，已保留提醒。");return;}
    try{Process.Start("explorer.exe",@"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App");}
    catch{Say("没有找到 Codex，请检查安装。");return;}
   }
   ConfirmResult();
  }
- int DisplayPose {get{return dropped?DropPose(tNow):Seated?SeatPose:Typing?17:tNow<celebrate?1:asleep?(tNow<sleepAt?7:15):tNow<ailyNotice?3:Working||ailyBusy?6:Laptop?17:tNow<sitUntil?18:pose;}}
+ int ActivityPose{get{
+  if(PhoneActive)return 3;
+  if(Typing)return 17;
+  if(Seated||dropped){
+   if(Working||ailyBusy)return 6;
+   if(Laptop)return 17;
+   return tNow<ailyNotice||fixedPose==3?3:18;
+  }
+  return tNow<celebrate?1:asleep?(tNow<sleepAt?7:15):tNow<ailyNotice?3:Working||ailyBusy?6:Laptop?17:pose;
+ }}
+ int DisplayPose {get{return dropped?DropPose(tNow):Seated?SeatPose:ActivityPose;}}
  void Progress(Graphics g,int w,int h,long t,bool dock){
   var old=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
   float x=dock?w*.5f:w*(style==0?.615f:.574f),y=dock?h*.5f:h*(style==0?.486f:.33f);

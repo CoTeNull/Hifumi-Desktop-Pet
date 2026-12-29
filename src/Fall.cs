@@ -7,8 +7,8 @@ using System.Text;
 partial class Hifumi {
  // Shared 480 px baseline. The two bodies have different head/body ratios.
  static readonly int[][] poseHeights={
-  new[]{381,426,381,337,365,345,400,380,379,351,373},
-  new[]{325,448,362,275,309,297,390,320,325,311,345}
+  new[]{381,426,381,337,365,345,400,380,379,351,373,381,338,338},
+  new[]{325,448,362,275,309,297,390,320,325,311,345,320,287,287}
  };
  static int PoseHeight(int skin,int id){return poseHeights[skin][id-18];}
  bool dropped;
@@ -16,7 +16,7 @@ partial class Hifumi {
  void WarmDrop(){
   int skin=style;if(warmed[skin]||!IsHandleCreated)return;warmed[skin]=true;
   System.Threading.ThreadPool.QueueUserWorkItem(delegate{
-   for(int id=19;id<=28;id++){
+   for(int id=19;id<=AirBrace;id++){
     int key=skin*32+id;Bitmap image=Read(key);
     try{BeginInvoke((Action)delegate{if(IsDisposed||cache.ContainsKey(key))image.Dispose();else cache[key]=image;});}
     catch(InvalidOperationException){image.Dispose();return;}
@@ -24,13 +24,32 @@ partial class Hifumi {
   });
  }
  long dropAt,riseAt=-1;
- bool Seated{get{return IsFocusing||fixedPose==18||tNow<sitUntil;}}
- int SeatPose{get{return Typing?25:Working||ailyBusy?26:Laptop?25:18;}}
- void EndDrop(){dropped=false;riseAt=-1;}
- int LiftThreshold { get{return (H*2+4)/5;} }
+ bool Seated{get{return life.ShakeSit||IsFocusing||fixedPose==18||tNow<sitUntil;}}
+ const int SeatedPhone=29;
+ // Pick the activity first. Register future seated variants here so a task never forces a stand-up.
+ static int WhileSeated(int action){
+  switch(action){
+   case 3:return SeatedPhone;
+   case 17:return 25;
+   case 6:return 26;
+   default:return 18;
+  }
+ }
+ static bool IsSeatFrame(int id){return id==18||id==25||id==26||id==SeatedPhone||id==Daydream||id==PlaySojiro;}
+ int SeatPose{get{int current=WhileSeated(ActivityPose);return current==18&&tNow<idleEnd?seatIdle:current;}}
+ void EndDrop(){thrown=false;dropped=false;riseAt=-1;}
  void ReleasePet(long t,Point from,Point to){
-  // Compare screen-space pointer coordinates. The hand anchor changes at drag start.
-  if(edge==0&&originEdge==0&&from.Y-to.Y>=LiftThreshold){StartDrop(t);return;}
+  bool shaken=t<=shakeUntil&&originEdge==0&&edge==0;shakeUntil=-1;
+  if(!shaken&&TryThrow(t))return;
+  samples=0;
+  if(shaken){
+   life.ShakeSit=true;StartDrop(t);Store();return;
+  }
+  if(life.ShakeSit){
+   if(edge==0){bool up=originEdge==0&&from.Y-to.Y>=StandDistance;life.ShakeSit=!up;HoldSeat(t,up);Store();}
+   else EndDrop();
+   return;
+  }
   EndDrop();asleep=false;standSince=t;landing=-500;previous=-1;
  }
  void StartDrop(long t){
@@ -63,12 +82,13 @@ partial class Hifumi {
   if(id==27||id==28||id==24)return 0;
   if(id==19||id==20||id==21)return 48;
   if(id==22||id==23)return 85;
-  return id==18||id==25||id==26?160:110;
+  return IsSeatFrame(id)?160:110;
  }
  void DropFrame(Graphics g,Bitmap image,int w,int h,long t,int id){
   double u=t-dropAt,lift=0;
   if(id==19)lift=.052*(1-Math.Pow(Math.Max(0,u)/145,2));
   if(id==20)lift=.026*(1-Ease((u-145)/155));
+  if(thrown&&id==21){double a=Math.Max(0,(u-300)/380);double squash=.085*Math.Sin(a*2*Math.PI)*Math.Exp(-a*2.7);var state=g.Save();g.TranslateTransform(w*.5f,h);g.ScaleTransform((float)(1+squash*.3),(float)(1-squash));g.TranslateTransform(-w*.5f,-h);g.DrawImage(image,0,(float)(-.024*h*Math.Sin(Math.PI*a)),w,h);g.Restore(state);return;}
   if(id==21){double f=Math.Min(1,(u-300)/310);lift=.024*Math.Abs(Math.Sin(f*2*Math.PI))*(1-f);}
   if(id==24)lift=.013*Ease((t-riseAt-1210)/350);
   g.DrawImage(image,0,-(float)(h*lift),w,h);
@@ -96,13 +116,13 @@ partial class Hifumi {
   g.SmoothingMode=SmoothingMode.AntiAlias;
   long age=t-dropAt,up=riseAt<0?-1:t-riseAt;
   foreach(int d in new[]{-1,1}){
-   double flight=(age-(d<0?156:205))/400.0;
+   double flight=thrown?2:(age-156-(d<0?0:42))/345.0;
    if(flight<0)continue;
-   double f=Math.Min(1,flight),dx=Ease(f),y=.956-.165*4*f*(1-f);
-   if(flight>1&&flight<1.5)y-=.036*Math.Sin((flight-1)*2*Math.PI);
-   double x=.5+d*(.058+.35*dx);
+   double f=Math.Min(1,flight),dx=Ease(f),y=.967-.027*4*f*(1-f);
+   if(flight>1&&flight<1.5)y-=.009*Math.Sin((flight-1)*2*Math.PI);
+   double x=.5+d*(.058+(RestShoeX-.058)*dx);
    int facing=d;
-   double angle=d*(-45-276*f-39*Ease((flight-1)*2));
+   double angle=d*(-16+19*dx+3*Ease((flight-1)*2));
    if(framePose==24||framePose==28||framePose==27&&d<0)continue;
    double reach=d<0?(up-40)/270.0:(up-485)/335.0;
    reach=Math.Min(1,reach);
@@ -113,7 +133,7 @@ partial class Hifumi {
     if(d<0&&reach>.35){facing=1;angle=18*(1-reach);}
     if(d>0)y+=.018*Ease(reach);
    }
-   Slipper(g,(float)(x*w),(float)(y*h),h*(style==0?.121f:.102f),(float)angle,facing);
+   Slipper(g,(float)(x*w),(float)(y*h),h*(style==0?.083f:.074f),(float)angle,facing);
   }
  }
  static int ReleaseTest(){
@@ -121,10 +141,10 @@ partial class Hifumi {
    p.area=new Rectangle(0,0,1920,1080);p.center=new Point(850,500);
    Point start=new Point(700,600);
    for(int skin=0;skin<2;skin++)for(int size=0;size<heights.Length;size++){
-    p.style=skin;p.scale=size;int limit=p.LiftThreshold;
+    p.style=skin;p.scale=size;int limit=p.H;
     foreach(int lift in new[]{-300,0,limit-1,limit,limit+10}){
      p.originEdge=p.edge=0;p.ReleasePet(500,start,new Point(1050,600-lift));
-     if(p.dropped!=(lift>=limit))return 101;
+     if(p.dropped||p.life.ShakeSit)return 101;
     }
     p.originEdge=4;p.ReleasePet(500,start,new Point(700,200));if(p.dropped)return 102;
     p.originEdge=0;p.edge=1;p.ReleasePet(500,start,new Point(0,200));if(p.dropped)return 103;
@@ -184,8 +204,3 @@ partial class Hifumi {
   }return 0;
  }
 }
-
-
-
-
-

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -28,19 +28,22 @@ partial class Hifumi:Form {
  static readonly string cfg=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"HifumiPet","settings.txt");
  Dictionary<int,Bitmap> cache=new Dictionary<int,Bitmap>();
  Timer tick=new Timer(); Stopwatch clock=Stopwatch.StartNew(); Random rng=new Random();
- NotifyIcon tray; 
+ NotifyIcon tray;
  int style=0,scale=1,pose=0,fixedPose=-1,edge=0,originEdge,offsetX,offsetY;
  bool down,drag,waitExit; double hover; long start,until,leave; Point center,press; Rectangle area;
  Point? simulated; Point Pointer {get{return simulated??Cursor.Position;}}
  int H {get{return heights[scale];}}
  static int Clip(int v,int a,int b){return Math.Max(a,Math.Min(v,b));}
  static Bitmap Read(int key){
-  using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("p"+(key%32>=11?key/32*32+(key%32<=12?11:key%32>=25?16:key%32>=19?15:key%32==18?14:key%32==17?13:12):key)))
+  using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream(key>=Daydream?"seatIdles":key%32>=AirStart?"airborne":key%32==SeatedPhone?"seatedPhone":"p"+(key%32>=11?key/32*32+(key%32<=12?11:key%32>=25?16:key%32>=19?15:key%32==18?14:key%32==17?13:12):key)))
   using(var img=new Bitmap(s)){
-   int id=key%32; Rectangle r=new Rectangle(0,0,img.Width,img.Height);
-   
+   int id=key>=Daydream?18:key%32; Rectangle r=new Rectangle(0,0,img.Width,img.Height);
+
    if(id==11||id==12)r=id==11?new Rectangle(key<20?88:85,0,725,887):new Rectangle(960,95,770,766);
-   if(id>=19){int cols=id>=25?2:3,cell=id>=25?id-25:id-19;
+   if(key>=Daydream){bool q=key<Daydream+32;r=new Rectangle(key%32==0?0:630,q?0:606,key%32==0?630:img.Width-630,q?606:img.Height-606);}
+   else if(id>=AirStart){int cut=img.Height*45/100;r=new Rectangle((id-AirStart)*img.Width/2,key<32?0:cut,img.Width/2,key<32?cut:img.Height-cut);}
+   else if(id==SeatedPhone)r=new Rectangle((key/32)*(img.Width/2),0,img.Width/2,img.Height);
+   else if(id>=19){int cols=id>=25?2:3,cell=id>=25?id-25:id-19;
     int cw=img.Width/cols,ch=img.Height/2;
     r=new Rectangle(cell%cols*cw,cell/cols*ch,cw,ch);
    }
@@ -65,7 +68,8 @@ partial class Hifumi:Form {
     var full=new Bitmap(400,480,PixelFormat.Format32bppArgb);
     using(var g=Graphics.FromImage(full)){
      g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-     int dh=id>=18?PoseHeight(key/32,id):480;
+     int dh=id>=18?PoseHeight(key/32%2,id):480;
+     if(id>=AirStart)dh=Math.Min(dh,398*(bottom-top+1)/(right-left+1));
      int dw=Math.Min(400,(int)Math.Round((double)dh*(right-left+1)/(bottom-top+1)));
      g.DrawImage(b,new Rectangle((400-dw)/2,480-dh,dw,dh),new Rectangle(left,top,right-left+1,bottom-top+1),GraphicsUnit.Pixel);
     }b.Dispose();return full;
@@ -110,10 +114,10 @@ partial class Hifumi:Form {
   Point p=Pointer;long t=clock.ElapsedMilliseconds;
   if(down){
    if(!drag&&(Math.Abs(p.X-press.X)>4||Math.Abs(p.Y-press.Y)>4)){
-    EndDrop();HideSpeech();drag=true;start=t;BeginSwing(press.X,t-16);originEdge=edge;
+    EndDrop();ResetSeatIdle();HideSpeech();drag=true;start=t;BeginSwing(press.X,t-16);originEdge=edge;
     both=rng.Next(2)==1;SetGrip();edge=0;hover=0;previous=-1;tick.Interval=18;
    }
-   if(drag){StepSwing(p.X,t);PaintPet();}return;
+   if(drag){TracePointer(p,t);StepSwing(p.X,t);PaintPet();}return;
   }
   if(panel!=null&&panel.Visible&&edge!=0)return;
   if(edge!=0){
@@ -131,9 +135,9 @@ partial class Hifumi:Form {
   Animate(t);
  }
  protected override void OnMouseDown(MouseEventArgs e){
-  
+
   if(e.Button!=MouseButtons.Left)return;
-  originEdge=edge;down=true;press=Pointer;Capture=true;tick.Interval=20;
+  originEdge=edge;down=true;press=Pointer;samples=0;TracePointer(press,tNow);Capture=true;tick.Interval=20;
  }
  protected override void OnMouseMove(MouseEventArgs e){if(down)MovePet();}
  protected override void OnMouseUp(MouseEventArgs e){
@@ -145,7 +149,7 @@ partial class Hifumi:Form {
    edge=Nearest(p,area,0,0,H,originEdge==0?-1:originEdge);if(edge==0&&area.Bottom-p.Y<H*.18)edge=4;
    center=edge==0?new Point(p.X+offsetX,p.Y+offsetY):p;Clamp();
    ReleasePet(tNow,press,p);waitExit=edge!=0;hover=edge==0?0:1;leave=0;Normal();Save();
-  }else if(Pending){OpenCodex();}else if(ailyNotice>tNow){OpenAily();}else if(ClickCodex){OpenCodex();}else if(edge!=0){hover=1;waitExit=false;leave=clock.ElapsedMilliseconds+600;}
+  }else if(Pending||unread>0){CancelTap();OpenResult();}else if(edge==0){PetClick();}else if(ClickCodex){OpenCodex();}else if(edge!=0){hover=1;waitExit=false;leave=clock.ElapsedMilliseconds+600;}
   else Tap();
   tick.Interval=dropped?16:edge==0?55:22;PaintPet();
  }
@@ -156,12 +160,14 @@ partial class Hifumi:Form {
   FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;Size=new Size(1,1);
   if(test)return;LoadState();LoadLife();Location=center;Setup();tick.Interval=55;tick.Tick+=(s,e)=>MovePet();
   Shown+=(s,e)=>{StartLife();PaintPet();tick.Start();};
-  FormClosed+=(s,e)=>{tick.Stop();StopLife();Save();tray.Visible=false;tray.Dispose();if(panel!=null)panel.Dispose();foreach(var b in cache.Values)b.Dispose();};
+  FormClosed+=(s,e)=>{tick.Stop();CancelTap();StopLife();Save();tray.Visible=false;tray.Dispose();if(panel!=null)panel.Dispose();foreach(var b in cache.Values)b.Dispose();};
  }
  [STAThread]static int Main(string[] args){
-  SetProcessDPIAware();if(args.Length>0&&args[0]=="--fall-test")return FallTest();if(args.Length>0&&args[0]=="--aily-test")return AilyTest();if(args.Length>0&&args[0]=="--input-test")return InputTest();if(args.Length>0&&args[0]=="--link-test")return LinkTest();if(args.Length>0&&args[0]=="--auto-test")return AutoTest();if(args.Length>0&&args[0]=="--life-test")return LifeTest();
+  // Use TLS 1.2 instead of legacy .NET Framework SSL3/TLS 1.0 defaults.
+  System.Net.ServicePointManager.SecurityProtocol=(System.Net.SecurityProtocolType)3072;
+  SetProcessDPIAware();if(args.Length>0&&args[0]=="--throw-test")return ThrowTest();if(args.Length>0&&args[0]=="--shake-test")return ShakeTest();if(args.Length>0&&args[0]=="--refresh-test")return RefreshTest();if(args.Length>0&&args[0]=="--bot-test")return BotTest();if(args.Length>0&&args[0]=="--fall-test")return FallTest();if(args.Length>0&&args[0]=="--aily-test")return AilyTest();if(args.Length>0&&args[0]=="--input-test")return InputTest();if(args.Length>0&&args[0]=="--link-test")return LinkTest();if(args.Length>0&&args[0]=="--auto-test")return AutoTest();if(args.Length>0&&args[0]=="--life-test")return LifeTest();
   if(args.Length>0&&args[0]=="--test"){
-   for(int i=0;i<2;i++)for(int j=0;j<29;j++)using(var b=Read(32*i+j)){if(b.Width<100||b.GetPixel(0,0).A>100)return 4;}
+   for(int i=0;i<2;i++)for(int j=0;j<=AirBrace;j++)using(var b=Read(32*i+j)){if(b.Width<100||b.GetPixel(0,0).A>100)return 4;}
    var a=new Rectangle(-1920,0,1920,1040);Point[] p={new Point(-500,500),new Point(-1918,500),new Point(-2,500),new Point(-500,2),new Point(-500,1039)};
    for(int i=0;i<5;i++)if(Nearest(p[i],a,0,0,210,0)!=i||Nearest(p[0],a,0,70,210,i)!=0)return 5;return 0;
   }
@@ -200,11 +206,11 @@ partial class Hifumi:Form {
      app.OnMouseUp(ev);if(app.edge!=0||app.drag||app.dropped)return 60+i;
     }
     app.scale=1;
-    foreach(int dy in new[]{0,12,app.LiftThreshold-1,app.LiftThreshold,app.LiftThreshold+5}){
+    foreach(int dy in new[]{0,12,app.H/2,app.H}){
      app.edge=0;app.center=m;app.simulated=m;app.OnMouseDown(ev);
-     app.simulated=new Point(m.X+45,m.Y-app.LiftThreshold-20);app.MovePet();
+     app.simulated=new Point(m.X+45,m.Y-app.H-20);app.MovePet();
      app.simulated=new Point(m.X+75,m.Y-dy);app.OnMouseUp(ev);
-     if(app.dropped!=(dy>=app.LiftThreshold))return 108;
+     if(app.dropped||app.life.ShakeSit)return 108;
     }
    }return 0;
   }
@@ -299,6 +305,6 @@ partial class Hifumi:Form {
    sheet.Save("work/seams.png",ImageFormat.Png);
   }return 0;
  }
-bool first;using(var mutex=new Mutex(true,"HifumiDesktopV1",out first)){if(!first){MessageBox.Show("日富美已经在运行了。请从托盘退出旧版，再打开新版。","日富美");return 0;}Application.EnableVisualStyles();Application.Run(new Hifumi());}return 0;
+bool first;using(var mutex=new Mutex(true,"HifumiDesktopV1",out first)){if(!first){MessageBox.Show("日富美已经在运行了。请从托盘退出旧版，再打开新版。","日富美");return 0;}Application.EnableVisualStyles();var livePet=new Hifumi();if(args.Length>0&&args[0]=="--chat")livePet.Shown+=(s,e)=>livePet.BeginInvoke(new Action(delegate{livePet.OpenAily();if(livePet.agent.SignedIn&&livePet.agent.questionId!="")livePet.StartBot(false,null);}));if(args.Length>0&&args[0]=="--feishu")livePet.Shown+=(s,e)=>livePet.BeginInvoke(new Action(delegate{livePet.OpenAily();livePet.ConfigView();}));if(args.Length>0&&args[0]=="--login")livePet.Shown+=(s,e)=>livePet.BeginInvoke(new Action(delegate{livePet.OpenAily(false);if(livePet.agent.HasApp&&!livePet.agent.Ready&&!livePet.agent.Renewable)livePet.StartBot(true,null);else if(livePet.agent.SignedIn&&livePet.agent.questionId!="")livePet.StartBot(false,null);}));Application.Run(livePet);}return 0;
  }
 }

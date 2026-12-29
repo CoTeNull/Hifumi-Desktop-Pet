@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
@@ -47,10 +47,10 @@ partial class Hifumi {
    app.covered=false;app.HideSpeech();app.Normal();if(!app.ShouldDisplayResult)return 40;
    app.finished.Enqueue(other);app.TellDone();if(app.life.Results.Count!=2)return 41;
    using(var ms=new MemoryStream()){xml.Serialize(ms,app.life);ms.Position=0;app.life=(Journal)xml.Deserialize(ms);}
-   if(!app.Pending||app.life.Results[0]!=id||!IsCodexDesktop("ChatGPT")||!IsCodexDesktop("codex")||IsCodexDesktop("Chrome"))return 42;
-   app.ConfirmResult();if(!app.Pending||app.life.Results[0]!=other)return 43;
+   if(!app.Pending||app.life.Results[0]!=other||!IsCodexDesktop("ChatGPT")||!IsCodexDesktop("codex")||IsCodexDesktop("Chrome"))return 42;
+   app.ConfirmResult();if(!app.Pending||app.life.Results[0]!=id)return 43;
    app.ConfirmResult();if(app.Pending)return 44;
-   app.UpdateLink(new Tracker.Result{count=0,available=true});if(app.ClickCodex)return 45;
+   app.UpdateLink(new Tracker.Result{count=0,available=true});if(app.ClickCodex||app.TargetThread!=other)return 45;
    app.WatchResults(true);if(!app.watchClicks)return 46;app.WatchResults(false);
    using(var badge=new Speech{Clickable=true}){
     badge.Location=new Point(-10000,-10000);badge.Line("Codex 任务完成 · 查看结果");badge.Show();badge.Refresh();
@@ -97,6 +97,25 @@ partial class Hifumi {
    for(int s=0;s<2;s++){
     p.style=s;for(int i=0;i<17;i++){if(i>=9&&i<13)continue;p.pose=i;Rectangle r;using(var frame=p.Frame(out r))if(frame.Width<100)return 23;}
    }
+   p.fixedPose=18;p.previewTime=20000;p.Live(p.tNow);
+   using(var sheet=new Bitmap(600,480))using(var g=Graphics.FromImage(sheet)){
+    g.Clear(Color.LavenderBlush);
+    for(int i=0;i<2;i++){
+     p.previewTime=p.idleNext;p.Live(p.tNow);int id=p.DisplayPose;
+     if(id!=Daydream&&id!=PlaySojiro||p.TapLine(false)==p.TapLine(false))return 184;
+     for(int skin=0;skin<2;skin++){
+      p.style=skin;
+      g.DrawImage(p.Sprite(18),0,skin*240,200,240);
+      g.DrawImage(p.Sprite(id),(id-Daydream+1)*200,skin*240,200,240);
+      Rectangle r;using(var b=p.Frame(out r)){}p.previewTime+=350;using(var b=p.Frame(out r)){}
+     }
+     p.previewTime=p.idleEnd;p.Live(p.tNow);if(p.DisplayPose!=18)return 185;
+    }
+    sheet.Save("work/seat-idles-preview.png",System.Drawing.Imaging.ImageFormat.Png);
+   }
+   p.life.ShakeSit=true;p.HoldSeat(p.tNow,false);p.previewTime=p.idleNext;p.Live(p.tNow);
+   if(p.DisplayPose<Daydream)return 186;
+   p.KeyboardActivity();p.Live(p.tNow);if(p.DisplayPose!=25||p.idleEnd!=0)return 187;
   }
   return 0;
  }

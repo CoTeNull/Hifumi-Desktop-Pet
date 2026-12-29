@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -9,6 +9,8 @@ using System.Xml.Serialization;
 
 public class Todo { public string Title;public bool Done,Rewarded;public DateTime Due; public bool Notified; }
 public class Journal {
+ public bool ShakeSit;
+ public int PhoneWidth=392,PhoneHeight=674;
  public List<string> Results=new List<string>();
  public string Name="日富美";
  public int Coins=15,Bond=0,Water=45,Chair=60,Minutes=25,Break=5,Activity=1,Talk=1,Completed,Seconds;
@@ -73,6 +75,7 @@ partial class Hifumi {
  void KeyboardActivity(){
   if(!life.FollowTyping||hidden||covered||edge!=0||down)return;
   bool first=tNow>=motionUntil;
+  if(first){strokeStart=tNow;farFirst=!farFirst;}
   asleep=false;typingUntil=tNow+((Working||ailyBusy)&&tNow<editorUntil?3200:1800);motionUntil=tNow+220;
   if(first&&listening){tick.Interval=16;}
  }
@@ -89,8 +92,9 @@ partial class Hifumi {
   if(!Visible){Show();PaintPet();RefreshResult();}
  }
  void StartLife(){
+  if(life.ShakeSit&&edge==0)HoldSeat(tNow,false);
   LoadAily();Sprite(18);WarmDrop();if(life.FollowTyping){Sprite(17);Sprite(6);Listen(true);}ToggleLink();shortcut=RegisterHotKey(Handle,711,3,(uint)Keys.H);ApplyPass();
-  heartbeat.Interval=500;heartbeat.Tick+=(s,e)=>Pulse();heartbeat.Start();
+  heartbeat.Interval=500;heartbeat.Tick+=(s,e)=>{Pulse();MaintainSession();};heartbeat.Start();
   if(edge!=0){Normal();return;}if(edge==0&&fixedPose<0&&!IsFocusing){Flash(8,3000);if(life.Talk>0)Say(Greeting(DateTime.Now.Hour));}
   else Normal();
  }
@@ -132,9 +136,43 @@ partial class Hifumi {
  void PoseFrame(Graphics g,Bitmap b,int w,int h,long t,int id){
   Breathe(g,blinking&&id==0&&b==Sprite(0)?Blink(style):b,w,h,t);
  }
+ // Keep the original two banks of 32 sprite keys intact. Extra poses start at 64.
+ const int Daydream=64,PlaySojiro=65;
+ long idleNext,idleEnd;
+ int seatIdle=18,lastSeatIdle;
+ void ResetSeatIdle(){idleNext=idleEnd=0;seatIdle=18;}
+ void SeatedLife(long t){
+  if(!Seated||hidden||covered||asleep||drag||edge!=0||WhileSeated(ActivityPose)!=18||
+    (dropped&&(riseAt>=0||t-dropAt<1700))){ResetSeatIdle();return;}
+  if(idleNext==0){idleNext=t+rng.Next(5500,9500);return;}
+  if(t<idleNext)return;
+  seatIdle=lastSeatIdle==0?(rng.Next(2)==0?Daydream:PlaySojiro):lastSeatIdle==Daydream?PlaySojiro:Daydream;
+  lastSeatIdle=seatIdle;
+  idleEnd=t+(seatIdle==Daydream?6800:9100);
+  idleNext=idleEnd+RestTime();
+  if(!IsFocusing&&seatIdle==PlaySojiro)Chatter("宗次郎……小爪子，借我握一下。");
+ }
+ string lastReply="";
+ string Reply(params string[] lines){
+  int i=rng.Next(lines.Length);
+  if(lines[i]==lastReply)i=(i+1)%lines.Length;
+  return lastReply=lines[i];
+ }
+ string TapLine(bool head){
+  int id=DisplayPose;
+  if(id==PlaySojiro||id==2)return Reply("嘘……它在我手心打哈欠呢。","宗次郎，跟人家打个招呼……嗯，辛苦啦。","你也想摸摸它吗？……轻一点哦。");
+  if(id==Daydream)return Reply("……啊。你叫我？","在想……要是把宗次郎画成勇者的话……","刚才那朵云……有点像饭团。");
+  if(id==SeatedPhone||id==3)return Reply("那个……我打字说，好吗？","这张宗次郎的照片……想给你看。","……发出去之前，再读一遍。");
+  if(id==25||id==17)return Reply("嗯……我跟得上。","你打字的声音……听着很安心。");
+  if(IsFocusing)return Reply("嗯。……我会安静一点的。","慢慢来……我陪你。");
+  if(head&&life.Bond>9)return Reply("……能再摸一下吗？","是你呀……那，就再一下。","……今天也辛苦啦。");
+  if(head)return Reply("嗯……有点痒。","啊……蝴蝶结要歪了。","……欸？是在夸我吗？");
+  if(Seated)return Reply("旁边……还有空位。","坐一会儿吧……这里很安静。","……腿有一点点麻。");
+  return Reply("诶……找我吗？","刚才……想跟你打招呼来着。","那个……你喜欢刺猬吗？","嗯……我在听。");
+ }
  void Live(long t){
-  if(dropped)return;
-  SeatClock(t);
+  if(!dropped)SeatClock(t);
+  SeatedLife(t);if(dropped||Seated)return;
   if(hidden||covered||Laptop||asleep||Working||tNow<celebrate||IsFocusing||t<sitUntil||ailyBusy)return;
   blinking=pose==0&&t>=blinkAt&&t<blinkAt+155;if(t>=blinkAt+155)blinkAt=t+rng.Next(3100,6500);
   if(panel!=null&&panel.Visible)return;
@@ -162,11 +200,11 @@ partial class Hifumi {
  void Chatter(string text){if(life.Talk>0&&tNow-said>(life.Talk==1?65000:22000))Say(text);}
  void Tap(){
   taps=tNow-lastTap<1800?taps+1:1;lastTap=tNow;
-  if(taps>=4){Flash(14,2900);Say("……再戳的话，我要躲起来了。");return;}
-  if(taps>1){Flash(4,2300);Say("别、别一直看着我……");return;}
+  if(taps>=4){Flash(14,2900);Say(Reply("……再戳的话，我要躲起来了。","呜……让我缓一下。"));return;}
+  if(taps>1){Flash(4,2300);Say(Reply("别、别一直看着我……","……这样，会害羞的。","我、我听见啦……"));return;}
   bool head=press.Y<center.Y-H*(style==0?.135:.29);
   if(head&&(DateTime.Now-life.LastPet).TotalMinutes>=1){life.Bond++;life.LastPet=DateTime.Now;Store();}
-  Flash(head?1:5,2200);Say(head?(life.Bond>9?"……能再摸一下吗？":"嗯……有点痒。"):"诶……找我吗？");
+  string line=TapLine(head);if(!Seated)Flash(head?1:5,2200);Say(line);
  }
  void Snack(){
   if(life.Coins<3){Say("金币不够啦。完成一条待办就够了。");return;}

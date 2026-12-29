@@ -114,6 +114,27 @@ partial class Hifumi {
    sheet.Save("work/idle28.png",System.Drawing.Imaging.ImageFormat.Png);
    pet.UpdateIdle(190000);pet.KeyboardActivity();if(pet.asleep||pet.DisplayPose!=17)return 73;
   }
+  using(var p=new Hifumi(true))using(var sheet=new Bitmap(720,560))using(var g=Graphics.FromImage(sheet)){
+   g.Clear(Color.LavenderBlush);p.simulated=Point.Empty;
+   for(int i=0;i<4;i++){
+    p.style=i%2;bool sit=i>=2;int cy=new[]{246,171,385,390}[i];
+    p.strokeStart=0;p.motionUntil=600;p.farFirst=false;
+    using(var still=new Bitmap(400,480,System.Drawing.Imaging.PixelFormat.Format32bppPArgb)){
+     using(var painter=Graphics.FromImage(still))painter.DrawImageUnscaled(p.Sprite(sit?25:17),0,0);
+     int col=0;
+     foreach(int ms in new[]{0,100,310}){
+      using(var frame=still.Clone(new Rectangle(0,0,400,480),still.PixelFormat)){
+       p.TypeHands(frame,400,480,ms,sit);
+       if(SamePixels(still,frame)!=(ms==0))return 188;
+       for(int y=0;y<480;y++)for(int x=0;x<400;x++)
+        if((y<cy-40||y>=cy+18||x<150||x>254)&&still.GetPixel(x,y)!=frame.GetPixel(x,y))return 189;
+       g.DrawImage(frame,new Rectangle(col++*240,i*140,240,140),new Rectangle(135,cy-35,120,70),GraphicsUnit.Pixel);
+      }
+     }
+    }
+   }
+   sheet.Save("work/key-hands.png",System.Drawing.Imaging.ImageFormat.Png);
+  }
   return 0;
  }
  static bool SamePixels(Bitmap a,Bitmap b){
@@ -122,8 +143,3 @@ partial class Hifumi {
   return true;
  }
 }
-
-
-
-
-

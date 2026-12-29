@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -58,7 +58,7 @@ partial class Hifumi {
     if(k==0){
      using(var pen=new Pen(C(0xffdeea),2.1f)){pen.StartCap=pen.EndCap=LineCap.Round;g.DrawLines(pen,new[]{new Point(x+15,113),new Point(x+21,119),new Point(x+15,125)});g.DrawLine(pen,x+23,125,x+30,125);}
     }else IconAt(g,7,x+12,108,0xeeeaff);
-    TextAt(g,k==0?"Codex":"飞书 Aily",new Rectangle(x+39,103,98,31),16,0xffffff,true,true);
+    TextAt(g,k==0?"Codex":"与她对话",new Rectangle(x+39,103,98,31),16,0xffffff,true,true);
     TextAt(g,"↗",new Rectangle(x+134,104,24,28),15,0xffeff8);
     int dot=k==0?(pet.Working?0xffd68f:pet.connected&&j.LinkCodex?0x97efd2:0xd5c6d3):(pet.unread>0?0xffd68f:pet.agent.Ready?0x97efd2:0xd5c6ee);
     using(var b=new SolidBrush(C(dot)))g.FillEllipse(b,x+16,148,7,7);
@@ -118,7 +118,7 @@ partial class Hifumi {
    using(var grad=new LinearGradientBrush(new Rectangle(0,0,376,83),C(0xfce6ed),C(0xf2ecfb),0f))g.FillRectangle(grad,0,0,376,82);
    g.DrawImage(pet.Sprite(12),14,13,69,69);
    TextAt(g,pet.life.Name,new Rectangle(94,12,214,32),21,ink,true,true);
-   TextAt(g,looks?"外观与动作":(pet.style==0?"经典 Q 版":"动漫版")+"   ·   "+(pet.dropped&&pet.riseAt>=0?"穿鞋起身":pet.DisplayPose==25?"坐着打字":pet.DisplayPose==26?"坐着思考":pet.dropped?"跌坐休息":pet.Seated?"坐姿陪伴":pet.Typing?"打字中":pet.asleep?"小睡中":"陪伴中"),new Rectangle(95,43,220,22),12,muted,false,true);
+   TextAt(g,looks?"外观与动作":(pet.style==0?"经典 Q 版":"动漫版")+"   ·   "+(pet.dropped&&pet.riseAt>=0?"穿鞋起身":pet.DisplayPose==Daydream?"托腮发呆":pet.DisplayPose==PlaySojiro?"陪宗次郎玩":pet.DisplayPose==SeatedPhone?"坐着看手机":pet.DisplayPose==3?"手机聊天":pet.DisplayPose==25?"坐着打字":pet.DisplayPose==26?"坐着思考":pet.life.ShakeSit?"上提起身":pet.dropped?"跌坐休息":pet.Seated?"坐姿陪伴":pet.Typing?"打字中":pet.asleep?"小睡中":"陪伴中"),new Rectangle(95,43,220,22),12,muted,false,true);
    var close=new Rectangle(326,23,32,32);hits.Add(close);Box(g,close,16,hot==0?0xffdae4:0xfffafc);
    using(var pen=new Pen(C(muted),1.6f)){g.DrawLine(pen,337,34,347,44);g.DrawLine(pen,347,34,337,44);}
    if(!looks){Dashboard(g);return;}
@@ -154,7 +154,7 @@ partial class Hifumi {
  void Setup(){
   tray=new NotifyIcon{Icon=TrayFace(),Text="日富美 · 右键设置，双击找回",Visible=true};
   tray.MouseUp+=(s,e)=>{if(e.Button==MouseButtons.Right)Options();};
-  tray.BalloonTipClicked+=(s,e)=>{if(Pending)OpenCodex();else if(ailyNotice>tNow)OpenAily();};
+  tray.BalloonTipClicked+=(s,e)=>{OpenResult();};
   tray.DoubleClick+=(s,e)=>{hidden=false;Show();Reset();PaintPet();Save();};
  }
 }

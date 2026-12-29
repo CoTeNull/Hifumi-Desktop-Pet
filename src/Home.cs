@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -37,7 +37,7 @@ partial class Hifumi {
  void OpenHome(int page=0,int reminder=0){if(home==null||home.IsDisposed)home=new Home(this);home.Page(page);home.Show();home.Activate();home.Pick(reminder);home.RefreshStatus();}
  class Home:Form{
   protected override CreateParams CreateParams{get{var c=base.CreateParams;c.ClassStyle|=0x20000;return c;}}
-  static Region Rounded(int w,int h,int r){
+  public static Region Rounded(int w,int h,int r){
    using(var path=new GraphicsPath()){int d=r*2;path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();return new Region(path);}
   }
   class Soft:Button{
@@ -57,7 +57,7 @@ partial class Hifumi {
   Point grab;
   void Grip(Control c){c.MouseDown+=(o,e)=>{grab=PointToClient(Cursor.Position);};c.MouseMove+=(o,e)=>{if(e.Button==MouseButtons.Left)Location=new Point(Cursor.Position.X-grab.X,Cursor.Position.Y-grab.Y);};}
   protected override bool ProcessCmdKey(ref Message m,Keys keys){if(keys==Keys.Escape){Close();return true;}return base.ProcessCmdKey(ref m,keys);}
-  
+
   Hifumi p;Journal j;Panel page;Label stat,line,watch;Button pause,go;ListBox list;
   Color berry=Color.FromArgb(144,55,86),pink=Color.FromArgb(248,232,238),ink=Color.FromArgb(67,43,62);
   Button[] tabs=new Button[4];int current;

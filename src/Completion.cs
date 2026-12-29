@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -7,7 +7,9 @@ partial class Hifumi {
  Speech resultBubble;
  bool watchClicks,announceResult;
  bool Pending { get{return life.LinkCodex&&life.Results.Count>0;} }
- bool ShouldDisplayResult { get{return Pending&&!life.Silent&&!hidden&&!covered;} }
+ bool ShowChatResult{get{return unread>0&&(chatFirst||!Pending);}}
+ void OpenResult(){if(ShowChatResult)OpenAily();else if(Pending)OpenCodex();}
+ bool ShouldDisplayResult { get{return (Pending||unread>0)&&!life.Silent&&!hidden&&!covered;} }
  void PositionResult(Rectangle r){
   if(resultBubble==null||!ShouldDisplayResult)return;
   int w=resultBubble.Width,h=resultBubble.Height;
@@ -18,7 +20,7 @@ partial class Hifumi {
   if(resultBubble.Location!=pt)resultBubble.Location=pt;
  }
  void RefreshResult(){
-  if(Pending)latestDone=life.Results[0];
+  if(Pending&&latestDone==null)latestDone=life.Results[0];
   if(simulated.HasValue)return;
   WatchResults(Pending);
   if(!ShouldDisplayResult){
@@ -27,10 +29,10 @@ partial class Hifumi {
   }
   if(resultBubble==null){
    resultBubble=new Speech{Clickable=true,Cursor=Cursors.Hand,BackColor=Color.FromArgb(255,243,248)};
-   resultBubble.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left&&Pending)OpenCodex();};
+   resultBubble.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)OpenResult();};
   }
   var title=life.Results.Count==1?"Codex 任务完成":"Codex 有 "+life.Results.Count+" 条结果";
-  string msg=title+" · 查看结果";
+  string msg=ShowChatResult?"日富美有新回复 · 查看对话":title+" · 查看对话";
   if(resultBubble.Text!=msg)resultBubble.Line(msg);
   if(resultBubble.TopMost!=life.Pin)resultBubble.TopMost=life.Pin;
   PositionResult(Actual());
@@ -38,7 +40,7 @@ partial class Hifumi {
  }
  void ConfirmResult(){
   if(!Pending)return;
-  latestDone=life.Results[0];life.Results.RemoveAt(0);celebrate=0;announceResult=false;
+  life.Results.RemoveAt(0);celebrate=0;announceResult=false;
   Store();RefreshResult();
   if(panel!=null&&panel.Visible)panel.Invalidate();
  }
