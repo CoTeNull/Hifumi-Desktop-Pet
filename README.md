@@ -4,7 +4,7 @@
 
 ![两套形象的跌坐、打字与起身动作](docs/preview.png)
 
-## v3.35 · 每日统计与陪伴提醒
+## v3.36 · 每日统计与陪伴提醒
 
 [下载最新安装版或免安装版](https://github.com/CoTeNull/Hifumi-Desktop-Pet/releases/latest)
 
@@ -50,7 +50,7 @@
 
 ```powershell
 .\build.ps1
-.\bin\Hifumi-3.35.exe
+.\bin\Hifumi-3.36.exe
 ```
 
 右键角色打开菜单。运行 ` .\test.ps1 ` 可以重新构建并执行 18 项检查，部分测试会短暂显示窗口。测试生成的离线动画预览位于 `work/drop31.html`。

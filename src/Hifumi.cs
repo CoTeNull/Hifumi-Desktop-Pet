@@ -187,6 +187,10 @@ partial class Hifumi:Form {
    }
    if(drag){TracePointer(p,t);StepSwing(p.X,t);PaintPet();}return;
   }
+  if(edge!=0&&(EdgeCare||CareSprite(previous-style*32))){
+   if(!EdgeCare)previous=-1;
+   tick.Interval=33;PaintPet();return;
+  }
   if(panel!=null&&panel.Visible&&edge!=0)return;
   if(edge!=0){
    Rectangle hit=Actual();hit.Inflate(4,4);bool over=hit.Contains(p);

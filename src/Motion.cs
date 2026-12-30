@@ -46,7 +46,7 @@ partial class Hifumi {
   bool pressing=PhoneActive&&t<phoneTap&&!drag&&edge==0&&(DisplayPose==3||DisplayPose==SeatedPhone);
   if(CareSprite(DisplayPose)){
    double elapsed=(t-careStarted)*.001;
-   double strength=Ease(elapsed/.45)*Ease((5.8-elapsed)/.65);
+   double strength=Ease(elapsed/.45)*Ease((CareDuration*.001-elapsed)/.65);
    bool drink=DisplayPose==Sip||DisplayPose==SeatSip;
    double beat=drink?Math.Pow(Math.Sin(elapsed*2.8),6):.5+.5*Math.Cos(elapsed*1.8);
    rise=(float)(h*(.026-beat*(drink?.012:.023))*strength+rise*(1-strength));
@@ -260,7 +260,7 @@ partial class Hifumi {
   }
  }
  Rectangle PetBounds(out Bitmap b){
-  if(edge!=0){
+  if(edge!=0&&!EdgeCare){
    bool side=edge<3;b=Sprite(side?11:12);
    double a=hover*hover*(3-2*hover);
    int h=Math.Max(44,(int)Math.Round(H*(style==0?.32:.215)));
@@ -271,7 +271,12 @@ partial class Hifumi {
   }
   b=Sprite(drag?(both?10:9):DisplayPose);int width=(int)Math.Round(H*b.Width/(double)b.Height);
   Point c=drag?new Point(Pointer.X+offsetX,Pointer.Y+offsetY):center;
-  var bounds=new Rectangle(c.X-width/2,c.Y-H/2,width,H);if(drag)bounds.Inflate(DragPad,DragInset);return bounds;
+  var bounds=new Rectangle(c.X-width/2,c.Y-H/2,width,H);
+  if(EdgeCare){
+   bounds.X=edge==1?area.Left:edge==2?area.Right-width:Clip(bounds.X,area.Left,area.Right-width);
+   bounds.Y=edge==3?area.Top:edge==4?area.Bottom-H:Clip(bounds.Y,area.Top,area.Bottom-H);
+  }
+  if(drag)bounds.Inflate(DragPad,DragInset);return bounds;
  }
  // Animate only the warm cheek tones. Both endpoints use identical linework.
  const int BlushDelay=450,BlushDuration=800;
@@ -396,12 +401,12 @@ partial class Hifumi {
  Bitmap Frame(out Rectangle r){
   if(rightHold&&drag)return CarryFrame(out r);
   if(thrown&&dropped&&!drag&&edge==0&&tNow-launchTime<flightMs+169)return AirFrame(out r);
-  Bitmap b;r=PetBounds(out b);int selected=drag||edge!=0?-1:DisplayPose;
+  Bitmap b;r=PetBounds(out b);int selected=drag||(edge!=0&&!EdgeCare)?-1:DisplayPose;
   if(selected>=0)b=Sprite(selected);
   var canvas=new Bitmap(r.Width,r.Height,PixelFormat.Format32bppPArgb);
   using(var g=Graphics.FromImage(canvas)){
    g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-   if(edge!=0){Ledged(g,b,r.Width,r.Height);if(Working){g.ResetTransform();g.ResetClip();Progress(g,r.Width,r.Height,tNow,true);}}else if(drag)SwingArt(g,b,r.Width,r.Height);else {
+   if(edge!=0&&!EdgeCare){Ledged(g,b,r.Width,r.Height);if(Working){g.ResetTransform();g.ResetClip();Progress(g,r.Width,r.Height,tNow,true);}}else if(drag)SwingArt(g,b,r.Width,r.Height);else {
     long t=tNow;int active=selected;int key=style*32+active;
     if(previous!=key){
      if(outgoing!=null)outgoing.Dispose();outgoing=null;
@@ -415,7 +420,7 @@ partial class Hifumi {
     if(((active==17||active==25)&&t<motionUntil)||(Working&&(active==6||active==26)))Progress(g,r.Width,r.Height,t,false);
    }
   }
-  if(!drag&&edge==0){
+  if(!drag&&(edge==0||EdgeCare)){
    long age=tNow-changed;
    if(outgoing!=null){
     if(age<fadeMs&&outgoing.Size==canvas.Size)BlendFrames(canvas,outgoing,(int)(256*Ease(age/(double)fadeMs)));

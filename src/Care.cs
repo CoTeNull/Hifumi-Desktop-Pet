@@ -5,18 +5,24 @@ partial class Hifumi {
  const int Sip=70,SeatSip=71,Stretch=72,SeatStretch=73;
  int careKind,careAction;
  long careStarted,careNext,careQuietUntil;
- bool manualCare;
+ bool manualCare,confirmedCare;
+ const int CareDuration=5800;
+ bool ConfirmingCare{get{return confirmedCare&&careAction!=0&&!sessionLocked&&tNow-careStarted<CareDuration;}}
+ bool EdgeCare{get{return edge!=0&&ConfirmingCare&&!drag&&!dropped;}}
  DateTime careDue;
  CareCard careCard;
  static bool CareSprite(int id){return id>=Sip&&id<=SeatStretch;}
  static bool CareSeated(int id){return id==SeatSip||id==SeatStretch;}
  int CarePose {
   get{
-   if(sessionLocked||careAction==0||tNow-careStarted>=5800||dropped||drag||edge!=0||PhoneActive||Typing||Working||ailyBusy||asleep)return -1;
+   if(sessionLocked||careAction==0||tNow-careStarted>=CareDuration||dropped||drag)return -1;
+   if(!confirmedCare&&(edge!=0||PhoneActive||Typing||Working||ailyBusy||asleep))return -1;
    return (careAction==1?Sip:Stretch)+(Seated?1:0);
   }
  }
- void PlayCare(int kind,bool manual=false){
+ void PlayCare(int kind,bool manual=false,bool confirmed=false){
+  if(ConfirmingCare&&!confirmed)return;
+  confirmedCare=confirmed;
   manualCare=manual;
   careAction=kind;careStarted=tNow;careNext=tNow+45000;
  }
@@ -42,7 +48,9 @@ partial class Hifumi {
   }
   var due=now.AddMinutes(confirm?interval:5);
   if(water)life.Drink=due;else life.Stand=due;
-  Store();careKind=careAction=0;careQuietUntil=tNow+1300;
+  Store();careKind=careAction=0;
+  if(confirm)PlayCare(kind,true,true);
+  careQuietUntil=tNow+(confirm?CareDuration+350:1300);
   if(careCard!=null)careCard.Hide();
   recent=confirm?(water?"嗯……一起喝过水啦。":"活动一下，舒服多了吧。"):"好……五分钟后再叫你。";
   if(!simulated.HasValue){Say(recent);if(panel!=null)panel.Invalidate();}
@@ -95,7 +103,7 @@ partial class Hifumi {
    p.CareChoice(2,true,now);if(p.life.Stand!=now.AddMinutes(60)||p.life.LastStand!=now)return 224;
    p.life.Silent=true;p.RefreshCare(now.AddMinutes(6));if(p.careKind!=0)return 225;
    p.life.Silent=false;p.life.End=now.AddMinutes(25);p.RefreshCare(now.AddMinutes(6));if(p.careKind!=0)return 226;
-   p.life.End=DateTime.MinValue;p.previewTime+=2000;
+   p.life.End=DateTime.MinValue;p.previewTime+=7000;
    using(var buffer=new System.IO.MemoryStream()){xml.Serialize(buffer,p.life);buffer.Position=0;p.life=(Journal)xml.Deserialize(buffer);}
    p.RefreshCare(now.AddMinutes(6));if(p.careKind!=1||p.life.LastStand!=now)return 227;
    p.CareChoice(1,true,now.AddMinutes(6));if(p.life.Drink!=now.AddMinutes(51)||p.life.LastDrink!=now.AddMinutes(6))return 228;
@@ -105,15 +113,27 @@ partial class Hifumi {
     for(int kind=1;kind<=2;kind++){
      card.SetKind(kind);card.Refresh();
      using(var shot=new Bitmap(card.Width,card.Height)){card.DrawToBitmap(shot,card.ClientRectangle);g.DrawImageUnscaled(shot,155+(kind-1)*340,634);}
-     p.PlayCare(kind);
+
      for(int k=0;k<2;k++)for(int sit=0;sit<2;sit++){
       p.style=k;p.life.ShakeSit=sit==1;p.previous=-1;p.scale=2;
+      p.life.Drink=p.life.Stand=now;p.CareChoice(kind,true,now);
+      p.life.FollowTyping=true;p.typingUntil=p.tNow+2000;
+      p.previewTime+=700;p.RefreshCare(now);
+      if(p.careKind!=0||!p.ConfirmingCare)return 233;
       if(p.DisplayPose!=Sip+2*(kind-1)+sit)return 229;
       Rectangle r;using(var frame=p.Frame(out r))g.DrawImageUnscaled(frame,(kind-1)*480+sit*240+8,k*310+20);
+      p.previewTime+=5000;p.RefreshCare(now);
+      if(p.DisplayPose!=Sip+2*(kind-1)+sit)return 234;
+      p.previewTime+=200;if(CareSprite(p.DisplayPose)||p.Seated!=(sit==1))return 235;
+      p.previewTime+=500;p.RefreshCare(now);if(p.careKind!=3-kind)return 236;
+      p.CareChoice(3-kind,false,now);if(CareSprite(p.DisplayPose))return 237;
      }
     }
    }
-   sheet.Save("work/care334.png",System.Drawing.Imaging.ImageFormat.Png);
+   p.edge=2;p.CareChoice(1,true,now);
+   Rectangle bounds,screen=p.area;using(var f=p.Frame(out bounds))if(bounds.Height!=p.H||bounds.Right>screen.Right)return 238;
+   p.previewTime+=6000;if(p.EdgeCare||p.edge!=2)return 239;p.edge=0;
+   sheet.Save("work/care336.png",System.Drawing.Imaging.ImageFormat.Png);
    p.previewTime+=7000;if(p.DisplayPose!=18)return 230;
    p.PlayCare(1,true);p.previewTime+=500;p.RefreshCare(now.AddMinutes(7));if(p.DisplayPose!=SeatSip)return 231;
    p.life.Chair=0;p.life.Water=0;if(p.DueCare(now.AddDays(1))!=0)return 232;
