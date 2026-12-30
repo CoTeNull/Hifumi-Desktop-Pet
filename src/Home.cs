@@ -27,7 +27,7 @@ partial class Hifumi {
  }
  void HideSpeech(){if(speech!=null&&speech.Visible)speech.Hide();}
  void PlaceSpeech(Rectangle r){
-  PositionResult(r);
+  PositionResult(r);PositionCare(r);
   if(speech==null||tNow>=clearAt)return;
   int x=r.Left+(r.Width-speech.Width)/2,y=r.Top-speech.Height-7;
   if(y<area.Top){x=r.Left+r.Width/2<area.Left+area.Width/2?r.Right:r.Left-speech.Width;y=r.Top+10;}
@@ -40,7 +40,7 @@ partial class Hifumi {
   public static Region Rounded(int w,int h,int r){
    using(var path=new GraphicsPath()){int d=r*2;path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();return new Region(path);}
   }
-  class Soft:Button{
+  public class Soft:Button{
    protected override void OnPaint(PaintEventArgs e){
     var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
     Color color=BackColor;
@@ -68,7 +68,7 @@ partial class Hifumi {
 
   Hifumi p;Journal j;Panel page;Label stat,line,watch;Button pause,go;ListBox list;
   Color berry=Color.FromArgb(147,57,91),pink=Color.FromArgb(249,237,242),ink=Color.FromArgb(65,46,64);
-  Button[] tabs=new Button[4];int current;
+  Button[] tabs=new Button[5];int current;
   public Home(Hifumi app){
    p=app;j=p.life;Text="日富美  /  陪伴小屋";StartPosition=FormStartPosition.CenterScreen;
    Font=new Font("Microsoft YaHei UI",10);BackColor=Color.FromArgb(255,251,252);ForeColor=ink;
@@ -77,8 +77,8 @@ partial class Hifumi {
    stat=LabelAt(92,14,382,32,"",13,true);line=LabelAt(94,46,374,30,"",9,false);line.ForeColor=berry;
    stat.Width=342;line.Width=342;stat.BackColor=line.BackColor=Color.Transparent;Grip(this);Grip(stat);Grip(line);Grip(Controls[0]);
    var exit=Btn(439,21,33,"×",()=>Close());exit.Region=Rounded(33,37,16);exit.Font=new Font("Segoe UI",15);exit.BackColor=Color.White;
-   var captions=new[]{"陪伴","番茄钟","待办提醒","偏好设置"};
-   for(int k=0;k<4;k++){int i=k;tabs[k]=Btn(18+113*k,92,108,captions[k],()=>Page(i));}
+   var captions=new[]{"陪伴","番茄钟","待办提醒","偏好设置","统计"};
+   for(int k=0;k<5;k++){int i=k;tabs[k]=Btn(18+90*k,92,86,captions[k],()=>Page(i));}
    page=new Panel{Bounds=new Rectangle(18,144,448,395),BackColor=BackColor};Controls.Add(page);
    Page(0);RefreshStatus();
   }
@@ -113,24 +113,63 @@ partial class Hifumi {
   }
   public void RefreshStatus(){
    stat.Text=j.Name+"    ·    好感 "+j.Bond+"    金币 "+j.Coins;line.Text=p.recent;
+   if(current==4&&usageTotal!=null&&!usageTotal.IsDisposed)RefreshUsage();
+   if(current==0&&todayUsage!=null&&!todayUsage.IsDisposed){var d=p.Day(DateTime.Today,false);todayUsage.Text="今日  ·  约 "+d.Characters.ToString("N0")+" 字    电脑 "+Duration(d.ComputerMs);}
+   if(current==0&&careLog!=null&&!careLog.IsDisposed)careLog.Text="上次喝水  "+LastCheck(j.LastDrink)+"      上次站立  "+LastCheck(j.LastStand);
    if(current==1&&watch!=null&&!watch.IsDisposed){
     bool idle=j.End==DateTime.MinValue;watch.Text=idle?j.Minutes.ToString("00")+":00":p.TimeText();
     go.Text=idle?"开始专注":j.Rest?"结束休息":"停止专注";pause.Enabled=!idle;pause.Text=j.Paused?"继续":"暂停";
     caption.Text=(idle?"准备好了吗？":j.Rest?"休息中":"专注中")+"    ·    累计完成 "+j.Completed+" 次";
    }
   }
+  int weekOffset;
+  Label todayUsage,usageTotal;
+  Label[] historyDay=new Label[7],historyText=new Label[7],historyTime=new Label[7];
+  Button older,newer;
+  void UsagePage(){
+   usageTotal=LabelAt(3,0,303,30,"",11,true);
+   older=Btn(310,0,62,"上周",()=>{weekOffset++;RefreshUsage();});
+   newer=Btn(380,0,62,"下周",()=>{if(weekOffset>0)weekOffset--;RefreshUsage();});
+   LabelAt(10,42,108,25,"日期",9,true);
+   LabelAt(145,42,128,25,"输入字数（估）",9,true);
+   LabelAt(303,42,130,25,"电脑姿势时长",9,true);
+   for(int i=0;i<7;i++){
+    int y=70+30*i;
+    historyDay[i]=LabelAt(10,y,130,28,"",10);
+    historyText[i]=LabelAt(145,y,145,28,"",10,true);historyText[i].ForeColor=berry;
+    historyTime[i]=LabelAt(303,y,136,28,"",10);
+   }
+   LabelAt(4,283,440,51,"按输入框新增字符估算，粘贴、输入法或不支持的应用可能影响结果。只存每日合计，站着和坐着用电脑都计时。",9).ForeColor=berry;
+   Check(3,350,"每日统计",j.Statistics,v=>{p.fieldKey=null;j.Statistics=v;RefreshUsage();});
+   Btn(224,344,218,"回到今天",()=>{weekOffset=0;RefreshUsage();});
+  }
+  void RefreshUsage(){
+   var end=DateTime.Today.AddDays(-7*weekOffset);
+   long sum=0,time=0;
+   for(int i=0;i<7;i++){
+    var date=end.AddDays(-i);var d=p.Day(date,false);
+    historyDay[i].Text=date==DateTime.Today?"今天  "+date.ToString("MM/dd"):date.ToString("yyyy/MM/dd");
+    historyText[i].Text=d.Characters.ToString("N0")+" 字";
+    historyTime[i].Text=Duration(d.ComputerMs);
+    sum+=d.Characters;time+=d.ComputerMs;
+   }
+   usageTotal.Text=!j.Statistics?"已暂停统计":!j.FollowTyping?"需开启输入焦点与打字联动":"7 天  "+sum.ToString("N0")+" 字   ·   "+Duration(time);
+   newer.Enabled=weekOffset>0;older.Enabled=j.Days.Exists(d=>d.Date<end.AddDays(-6));
+  }
   Label caption;
   public void Page(int index){
    current=index;while(page.Controls.Count>0)page.Controls[0].Dispose();
-   for(int i=0;i<4;i++){tabs[i].BackColor=i==index?berry:pink;tabs[i].ForeColor=i==index?Color.White:ink;}
+   for(int i=0;i<5;i++){tabs[i].BackColor=i==index?berry:pink;tabs[i].ForeColor=i==index?Color.White:ink;}
    if(index==0){
     LabelAt(3,0,430,30,"今天想一起做什么？",12,true);
     Btn(2,43,218,"喂曲奇   ·   3 金币",()=>{bool enough=j.Coins>=3;p.Snack();if(enough)Close();},true);
     Btn(230,43,216,"给我发条消息",()=>Act(3,new[]{"今天也一起加油哦！ (๑•̀ㅂ•́)و","刚才想说……能和你一起工作，真好 (〃▽〃)","宗次郎刚刚打了个小喷嚏！(｡･ω･｡)","模型又改了一版！这次尾巴会摇啦 (≧▽≦)"}[p.rng.Next(4)]));
     Btn(2,91,218,"看看宗次郎",()=>Act(2,"它刚才……好像在找你。"));Btn(230,91,216,"一起喝水",()=>Act(16,"嗯……慢慢喝。"));
     Btn(2,139,218,"抱枕小睡",()=>Act(15,"……就睡一小会儿。"));Btn(230,139,216,"恢复自动陪伴",()=>{if(p.edge!=0)p.Reset();p.fixedPose=-1;p.Store();p.Normal();p.until=p.tNow+250;p.Save();Close();});
-    LabelAt(3,205,426,27,"相处小记",11,true);
-    LabelAt(3,237,437,100,"她会留在你放下的位置，拖动可以换位置。\n摸头可以增加好感，连戳几次她会害羞或鼓脸。\n每次专注奖励 10 金币，每项待办首次完成奖励 3 金币。\n两套形象共享进度，离开不会扣除好感。",9);
+    Btn(2,187,218,"一起伸懒腰",()=>Act(Stretch,"一起伸展一下吧……"));
+    Btn(230,187,104,"喝水打卡",()=>p.CareChoice(1,true,DateTime.Now));Btn(342,187,104,"站立打卡",()=>p.CareChoice(2,true,DateTime.Now));
+    careLog=LabelAt(3,229,442,28,"",9,true);careLog.ForeColor=berry;
+    todayUsage=LabelAt(4,275,334,40,"",10,true);Btn(342,275,104,"查看统计",()=>Page(4));
     Btn(2,350,444,"隐藏小屋和桌宠   ·   双击托盘头像找回",()=>{Close();p.hidden=true;p.SyncVisibility();});
    }
    if(index==1){
@@ -156,17 +195,19 @@ partial class Hifumi {
     Btn(230,290,214,"删除所选",()=>{int i=list.SelectedIndex;if(i<0)return;j.Tasks.RemoveAt(i);p.Store();Fill();});
     LabelAt(2,340,444,44,"提醒需要桌宠在运行。退出期间错过的提醒会在下次打开时补发。",9);Fill();
    }
+   if(index==4)UsagePage();
    if(index==3)Prefs();RefreshStatus();
   }
-  void Act(int id,string msg){if(p.edge!=0)p.Reset();p.Flash(id,6200);Close();p.Say(msg);}
+  void Act(int id,string msg){if(p.edge!=0)p.Reset();if(id==16||id==Stretch)p.PlayCare(id==16?1:2,true);else p.Flash(id,6200);Close();p.Say(msg);}
   void Fill(){list.Items.Clear();foreach(var t in j.Tasks)list.Items.Add((t.Done?"✓  ":"○  ")+(t.Due==DateTime.MinValue?"":t.Due.ToString("MM/dd HH:mm")+"   ")+t.Title);}
   const string runKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
-  NumericUpDown water,chair;
+  NumericUpDown water,chair;Label careLog;
+  string LastCheck(DateTime d){return d==DateTime.MinValue?"还没打卡":d.ToString(d.Date==DateTime.Today?"HH:mm":"MM/dd HH:mm");}
   public void Pick(int id){if(id>0){var n=id==1?water:chair;n.Focus();n.Select(0,n.Text.Length);}}
   void Prefs(){
    LabelAt(3,0,62,31,"昵称",10,true);var name=Put(new TextBox{BorderStyle=BorderStyle.FixedSingle,ForeColor=ink,Text=j.Name,MaxLength=8},70,2,207,29);Btn(288,0,156,"保存昵称",()=>{if(name.Text.Trim().Length>0){j.Name=name.Text.Trim();p.Store();}},true);
    LabelAt(3,53,75,30,"喝水提醒");water=Num(85,55,j.Water,0,360,v=>{j.Water=v;j.Drink=DateTime.Now.AddMinutes(v);});
-   LabelAt(224,53,78,30,"久坐提醒");chair=Num(307,55,j.Chair,0,360,v=>{j.Chair=v;j.Stand=DateTime.Now.AddMinutes(v);});
+   LabelAt(224,53,78,30,"站立提醒");chair=Num(307,55,j.Chair,0,360,v=>{j.Chair=v;j.Stand=DateTime.Now.AddMinutes(v);});
    LabelAt(3,84,440,26,"以分钟为单位，填 0 关闭。专注期间推迟提醒。",9).ForeColor=berry;
    LabelAt(3,121,90,27,"活跃度",10,true);Choice(3,150,j.Activity,new[]{"安静","适中","活泼"},v=>{j.Activity=v;p.Normal();});
    LabelAt(224,121,90,27,"主动说话",10,true);Choice(224,150,j.Talk,new[]{"关闭","偶尔","经常"},v=>j.Talk=v);

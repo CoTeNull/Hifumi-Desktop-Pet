@@ -40,7 +40,7 @@ partial class Hifumi {
   flightMs=Clip(365+(int)(Math.Abs(x-from.X)*.55),435,655);
   arc=Math.Min(H*.44,Math.Max(.20*H,H*.29-vy*.042));
   arc=Math.Min(arc,Math.Min(y,from.Y)-area.Top-H*.32);
-  life.ShakeSit=true;StartDrop(t);launchTime=t;dropAt=t+flightMs-300;thrown=true;Store();return true;
+  StartDrop(t);launchTime=t;dropAt=t+flightMs-300;thrown=true;Store();return true;
  }
  static double Mix(double a,double b,double u){return a+(b-a)*u;}
  PointF ShoeAt(int side,double u){
@@ -108,7 +108,7 @@ partial class Hifumi {
     }
     for(int i=0;i<=96;i++)p.TracePointer(new Point(dir*i*2,500-i/3),i);
     p.ReleasePet(96,new Point(0,500),new Point(dir*192,464));
-    var dest=p.center;var origin=p.launch;var work=p.area;if(!p.thrown||!p.dropped||!p.life.ShakeSit||(dest.X+800)*dir<=0||dest.Y>=500)return 171;
+    var dest=p.center;var origin=p.launch;var work=p.area;if(!p.thrown||!p.dropped||p.life.ShakeSit||(dest.X+800)*dir<=0||dest.Y>=500)return 171;
     foreach(int d in new[]{-1,1})if(p.ShoeAt(d,.67)!=p.ShoeAt(d,1))return 172;
     int j=0;foreach(double u in new[]{.04,.32,.66,1.04,1.5,4.5}){
      p.previewTime=96+(int)(u*p.flightMs);p.UpdateDrop(p.tNow);p.previous=-1;Rectangle r;
@@ -118,7 +118,8 @@ partial class Hifumi {
      }j++;
     }
     p.previewTime=96+p.flightMs+105;Rectangle impact;using(var mid=p.Frame(out impact)){if(mid.Width<1)return 176;}
-    p.UpdateDrop(90000);if(!p.dropped||p.riseAt!=-1)return 174;
+    p.UpdateDrop(p.dropAt+4100);if(p.riseAt!=p.dropAt+4100)return 174;
+    p.UpdateDrop(p.dropAt+5660);if(p.dropped||p.thrown||p.Seated)return 177;
     p.EndDrop();p.ReleasePet(91000,new Point(0,500),new Point(0,350));if(p.life.ShakeSit||p.dropped||p.riseAt!=-1||p.Seated||p.DisplayPose!=0)return 175;
    }
    sheet.Save("work/throw318.png",ImageFormat.Png);

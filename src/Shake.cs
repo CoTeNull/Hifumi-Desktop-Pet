@@ -66,7 +66,7 @@ partial class Hifumi {
   landing=-500;previous=-1;
   asleep=false;standSince=t;sitUntil=0;
   if(stand){EndDrop();if(fixedPose==18)fixedPose=-1;Normal();return;}
-  dropped=true;dropAt=t-4200;riseAt=-1;
+  EndDrop();
  }
  static int ShakeTest(){
   using(var p=new Hifumi(true))using(var sheet=new Bitmap(1320,552))using(var g=Graphics.FromImage(sheet)){
@@ -90,13 +90,15 @@ partial class Hifumi {
      if(size==2)g.DrawImage(b,125-(int)(b.Width*105.0/b.Height),276*k+32,(int)(b.Width*210.0/b.Height),210);
     }
     p.drag=false;p.ReleasePet(330,p.Pointer,p.Pointer);
-    if(!p.dropped||!p.life.ShakeSit||p.DropPose(330)!=19||p.DropPose(475)!=20||p.DropPose(630)!=21||p.DropPose(1010)!=22||p.DropPose(1540)!=18)return 159;
+    if(!p.dropped||p.life.ShakeSit||p.DropPose(330)!=19||p.DropPose(475)!=20||p.DropPose(630)!=21||p.DropPose(1010)!=22||p.DropPose(1540)!=18)return 159;
     int j=0;foreach(int dt in new[]{75,218,354,520,900,2040}){
      p.previewTime=330+dt;p.UpdateDrop(p.previewTime);p.previous=-1;
      using(var b=p.Frame(out r))if(size==2)g.DrawImage(b,251+175*j,k*276+31,175,210);
      j++;
     }
-    p.previewTime=120000;p.UpdateDrop(p.tNow);if(!p.dropped||p.riseAt>=0||p.DisplayPose!=18)return 160;
+    p.previewTime=4430;p.UpdateDrop(p.tNow);if(p.riseAt!=4430||p.DisplayPose!=23)return 160;
+    p.previewTime=5990;p.UpdateDrop(p.tNow);if(p.dropped||p.DisplayPose!=0)return 164;
+    p.life.ShakeSit=true;p.HoldSeat(p.tNow,false);p.previewTime=120000;p.UpdateDrop(p.tNow);if(p.DisplayPose!=18)return 165;
     p.EndDrop();p.BeginSwing(900,120050);p.ReleasePet(120100,p.Pointer,new Point(930,500-p.StandDistance+1));
     if(!p.life.ShakeSit||p.riseAt>=0)return 161;
     p.EndDrop();p.BeginSwing(900,120200);p.ReleasePet(120350,p.Pointer,new Point(900,500-p.StandDistance));

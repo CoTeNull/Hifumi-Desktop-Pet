@@ -220,7 +220,7 @@ partial class Hifumi {
   }
   return tNow<celebrate?1:asleep?(tNow<sleepAt?7:15):tNow<ailyNotice?3:Working||ailyBusy?6:Laptop?17:pose;
  }}
- int DisplayPose {get{return dropped?DropPose(tNow):Seated?SeatPose:ActivityPose;}}
+ int DisplayPose {get{int care=CarePose;if(care>=0)return care;return dropped?DropPose(tNow):Seated?SeatPose:ActivityPose;}}
  void Progress(Graphics g,int w,int h,long t,bool dock){
   var old=g.Save();g.SmoothingMode=SmoothingMode.AntiAlias;
   float x=dock?w*.5f:w*(style==0?.615f:.574f),y=dock?h*.5f:h*(style==0?.486f:.33f);

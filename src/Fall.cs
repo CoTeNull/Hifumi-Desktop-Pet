@@ -35,7 +35,7 @@ partial class Hifumi {
    default:return 18;
   }
  }
- static bool IsSeatFrame(int id){return id==18||id==25||id==26||id==SeatedPhone||id==Daydream||id==PlaySojiro;}
+ static bool IsSeatFrame(int id){return CareSeated(id)||id==18||id==25||id==26||id==SeatedPhone||id==Daydream||id==PlaySojiro;}
  int SeatPose{get{int current=WhileSeated(ActivityPose);return current==18&&tNow<idleEnd?seatIdle:current;}}
  void EndDrop(){thrown=false;dropped=false;riseAt=-1;}
  void ReleasePet(long t,Point from,Point to){
@@ -43,7 +43,7 @@ partial class Hifumi {
   if(!shaken&&TryThrow(t))return;
   samples=0;
   if(shaken){
-   life.ShakeSit=true;StartDrop(t);Store();return;
+   StartDrop(t);Store();return;
   }
   if(life.ShakeSit){
    if(edge==0){bool up=originEdge==0&&from.Y-to.Y>=StandDistance;life.ShakeSit=!up;HoldSeat(t,up);Store();}
@@ -55,7 +55,7 @@ partial class Hifumi {
  void StartDrop(long t){
   EndDrop();asleep=false;standSince=t;sitUntil=0;
   if(edge!=0)return;
-  dropped=true;dropAt=t;previous=-1;landing=-500;
+  life.ShakeSit=false;dropped=true;dropAt=t;previous=-1;landing=-500;
   int margin=(int)Math.Ceiling(H*.409);
   center.X=Clip(center.X,area.Left+margin,area.Right-margin);
  }
@@ -143,6 +143,7 @@ partial class Hifumi {
    double f=Math.Min(1,flight),dx=Ease(f),y=.967-.027*4*f*(1-f);
    if(flight>1&&flight<1.5)y-=.009*Math.Sin((flight-1)*2*Math.PI);
    double x=.5+d*(.058+(RestShoeX-.058)*dx);
+   if(up>=0)x=d<0?ShoeTarget(style,d)-.095:.89;
    int facing=d;
    double angle=d*(-16+19*dx+3*Ease((flight-1)*2));
    if(framePose==24||framePose==28||framePose==27&&d<0)continue;
@@ -150,12 +151,12 @@ partial class Hifumi {
    reach=Math.Min(1,reach);
    if(reach>0){
     double target=ShoeTarget(style,d);
-    x+=(target-x)*Ease(reach);y-=.048*Math.Sin(Math.PI*reach);
+    x+=(target-x)*Ease(reach);y-=.018*Math.Sin(Math.PI*reach);
     angle+=d*14*Math.Sin(Math.PI*reach);
     if(d<0&&reach>.35){facing=1;angle=18*(1-reach);}
     if(d>0)y+=.018*Ease(reach);
    }
-   SettleShoe(g,(float)(x*w),(float)(y*h),h*(style==0?.083f:.074f),(float)angle,facing,life.ShakeSit?ShoeFade(age,d):0);
+   SettleShoe(g,(float)(x*w),(float)(y*h),h*(style==0?.083f:.074f),(float)angle,facing,up<0?ShoeFade(age,d):1-Ease((up-(d<0?0:200))/180.0));
   }
  }
  static int ReleaseTest(){
@@ -181,7 +182,7 @@ partial class Hifumi {
  static int ShoeFadeTest(){
   using(var p=new Hifumi(true))using(var chart=new Bitmap(880,224))using(var view=Graphics.FromImage(chart)){
    view.Clear(Color.LavenderBlush);
-   p.life.ShakeSit=true;p.dropAt=0;
+   p.life.ShakeSit=false;p.dropAt=0;
    for(int skin=0;skin<2;skin++)for(int mode=0;mode<2;mode++){
     p.style=skin;p.thrown=mode==1;
     int last=int.MaxValue,col=0;

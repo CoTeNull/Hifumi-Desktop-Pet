@@ -89,7 +89,7 @@ partial class Hifumi {
    p.life.Drink=p.life.Stand=DateTime.Now;
    p.Due(DateTime.Now.AddMinutes(2));if(task.Notified||p.NextReminder(DateTime.Now.AddMinutes(2))!=task)return 16;
    p.NotifyNext(DateTime.Now.AddMinutes(2));if(!task.Notified||p.NextReminder(DateTime.Now.AddMinutes(2))!=null)return 47;
-   p.Due(p.life.End);if(!p.life.Rest||p.life.Coins!=25||p.notes.Count!=3)return 17;
+   p.Due(p.life.End);if(!p.life.Rest||p.life.Coins!=25||p.notes.Count!=1)return 17;
    p.Due(p.life.End);if(p.life.End!=DateTime.MinValue||p.life.Completed!=1)return 18;
    p.Complete(task);p.Complete(task);p.Complete(task);if(p.life.Coins!=28)return 19;
    p.Snack();if(p.life.Coins!=25||p.pose!=13)return 20;

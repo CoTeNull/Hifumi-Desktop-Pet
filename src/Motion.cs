@@ -29,7 +29,7 @@ partial class Hifumi {
   return asleep?180:idleMs>=60000?96:48;
  }
  void Animate(long t){
-   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<(life.ShakeSit?ShoesGone:1400)||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:RestInterval();
+   tick.Interval=((Typing&&t<motionUntil&&(DisplayPose==17||DisplayPose==25))||(dropped&&(t-dropAt<ShoesGone||riseAt>=0))||t-changed<400||t-landing<260||previous!=32*style+DisplayPose)?18:RestInterval();
    PaintPet();
  }
  void Breathe(Graphics g,Bitmap b,int w,int h,long t){
@@ -44,6 +44,13 @@ partial class Hifumi {
    }else rise+=(float)(h*.006*(.5+.5*Math.Cos(t*Math.PI*2/260))*Math.Min(1,Math.Max(0,remaining)));
   }
   bool pressing=PhoneActive&&t<phoneTap&&!drag&&edge==0&&(DisplayPose==3||DisplayPose==SeatedPhone);
+  if(CareSprite(DisplayPose)){
+   double elapsed=(t-careStarted)*.001;
+   double strength=Ease(elapsed/.45)*Ease((5.8-elapsed)/.65);
+   bool drink=DisplayPose==Sip||DisplayPose==SeatSip;
+   double beat=drink?Math.Pow(Math.Sin(elapsed*2.8),6):.5+.5*Math.Cos(elapsed*1.8);
+   rise=(float)(h*(.026-beat*(drink?.012:.023))*strength+rise*(1-strength));
+  }
   float land=Math.Max(0,Math.Min(1,(t-landing)/260f));
   rise+=(float)(Math.Sin(land*Math.PI)*h*.028*(1-land));
   // Continuous inverse sampling of a single premultiplied surface. The feet never move.
@@ -266,7 +273,128 @@ partial class Hifumi {
   Point c=drag?new Point(Pointer.X+offsetX,Pointer.Y+offsetY):center;
   var bounds=new Rectangle(c.X-width/2,c.Y-H/2,width,H);if(drag)bounds.Inflate(DragPad,DragInset);return bounds;
  }
+ // Animate only the warm cheek tones. Both endpoints use identical linework.
+ const int BlushDelay=450,BlushDuration=800;
+ static double BlushAmount(long age){return Ease((age-BlushDelay)/(double)BlushDuration);}
+ // Keep the tucked pose fixed. Only the small eye patch changes during a glance.
+ static double CarryGaze(long age){
+  if(age<2300)return 0;
+  long t=(age-2300)%7200;
+  return Ease(t/320.0)*(1-Ease((t-850)/380.0));
+ }
+ static int CarryStage(long age){return age<1430?Carry:age<1675?BlinkTurn:TurnAway;}
+ Bitmap CalmCheeks(){
+  int key=128+style;Bitmap result;
+  if(cache.TryGetValue(key,out result))return result;
+  result=Sprite(Carry).Clone(new Rectangle(0,0,400,480),PixelFormat.Format32bppArgb);
+  double cx=style==0?180:135,cy=style==0?237:231;
+  double rx=style==0?46:26,ry=style==0?18:12;
+  for(int y=199;y<272;y++)for(int x=100;x<230;x++){
+   double dx=x-cx,dy=y-cy,u=(dx*.93-dy*.37)/rx,v=(dx*.37+dy*.93)/ry;
+   Color c=result.GetPixel(x,y);
+   double k=Ease((1.18-u*u-v*v)/.48)*Ease((c.R-150)/63.0)*Ease((c.R-c.G-9)/28.0);
+   if(k>0)result.SetPixel(x,y,Color.FromArgb(c.A,(int)(c.R+(255-c.R)*k),(int)(c.G+(239-c.G)*k),(int)(c.B+(233-c.B)*k)));
+  }
+  return cache[key]=result;
+ }
+ Bitmap PeekEyes(){
+  int key=132+style;Bitmap result;
+  if(cache.TryGetValue(key,out result))return result;
+  Bitmap original=Sprite(TurnAway),peek=Sprite(Look);
+  result=original.Clone(new Rectangle(0,0,400,480),PixelFormat.Format32bppArgb);
+  bool q=style==0;
+  double cx=q?185:165,cy=q?244:246;
+  for(int y=222;y<276;y++)for(int x=130;x<214;x++){
+   double dx=x-cx,dy=y-cy,u=(dx*.92+dy*.39)/(q?21:13),v=(dy*.92-dx*.39)/(q?15:10);
+   double mix=Ease((1.2-u*u-v*v)/.55);
+   Color a=original.GetPixel(x,y),b=peek.GetPixel(x,y);
+   if(a.A<235||b.A<235)continue;
+   double red=a.R+(b.R-a.R)*mix,green=a.G+(b.G-a.G)*mix,blue=a.B+(b.B-a.B)*mix;
+   result.SetPixel(x,y,Color.FromArgb(a.A,(int)red,(int)green,(int)blue));
+  }
+  return cache[key]=result;
+ }
+ // Rotate around the collar. Feather into the fixed shoulders and keep the hands and legs still.
+ void DrawCarryPose(Graphics g,Bitmap sprite,int w,int h,float top,double lift){
+  if(lift<=0){g.DrawImage(sprite,-w*.5f,top,w,h);return;}
+  var state=g.Save();
+  g.TranslateTransform(-w*.5f,top);
+  g.ScaleTransform(w/400f,h/480f);
+  using(var layer=new Bitmap(400,480,PixelFormat.Format32bppPArgb))
+  using(var p=Graphics.FromImage(layer)){
+   p.InterpolationMode=InterpolationMode.HighQualityBicubic;
+   float x=style==0?160:140,y=style==0?277:268;
+   p.TranslateTransform(x,y);p.RotateTransform((float)(-5.5*lift));p.TranslateTransform(-x,-y);
+   p.DrawImage(sprite,0,0,400,480);
+   p.ResetTransform();
+   int end=(int)y+9,begin=end-32;
+   var patch=new Rectangle(0,begin,400,end-begin);
+   var bits=layer.LockBits(patch,ImageLockMode.ReadWrite,PixelFormat.Format32bppPArgb);
+   var src=sprite.LockBits(patch,ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
+   try{
+    int count=bits.Stride*patch.Height;
+    if(blendA==null||blendA.Length<count){blendA=new byte[count];blendB=new byte[count];}
+    System.Runtime.InteropServices.Marshal.Copy(bits.Scan0,blendA,0,count);
+    System.Runtime.InteropServices.Marshal.Copy(src.Scan0,blendB,0,count);
+    for(int j=0;j<patch.Height;j++){
+     int weight=(int)(256*Ease(j/(double)(patch.Height-1)));
+     for(int col=0;col<400;col++){
+      int wgt=col<207?weight:col>=225?256:weight+(int)((256-weight)*Ease((col-207)/18.0));
+      for(int i=j*bits.Stride+col*4;i<j*bits.Stride+col*4+4;i++)blendA[i]=(byte)((blendA[i]*(256-wgt)+blendB[i]*wgt)>>8);
+     }
+    }
+    System.Runtime.InteropServices.Marshal.Copy(blendA,0,bits.Scan0,count);
+   }finally{sprite.UnlockBits(src);layer.UnlockBits(bits);}
+   p.CompositingMode=CompositingMode.SourceCopy;
+
+   p.DrawImage(sprite,new Rectangle(0,end,400,480-end),0,end,400,480-end,GraphicsUnit.Pixel);
+   g.DrawImage(layer,0,0,400,480);
+  }
+  g.Restore(state);
+ }
+ Point pickupOffset;
+ Bitmap CarryFrame(out Rectangle r){
+  var pt=Pointer;int h=H,w=(int)Math.Round(h*400.0/480);
+  long age=Math.Max(0,tNow-carryAt);
+  double lift=Ease(age/180.0),pink=BlushAmount(age);
+  r=new Rectangle(pt.X-w/2+(int)Math.Round(pickupOffset.X*(1-lift)),pt.Y-h/2+(int)Math.Round(pickupOffset.Y*(1-lift)),w,h);
+  var canvas=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
+  double phase=(tNow-carryAt)*.0036;
+  using(var g=Graphics.FromImage(canvas)){
+   g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+   g.TranslateTransform(w*.5f,h*(float)(.5+.006*Math.Sin(phase)));
+   g.RotateTransform((float)(carryTilt+.45*Math.Sin(phase)));
+   float top=-h*(style==0?.603f:.661f);
+
+
+   int stage=CarryStage(age);
+   Bitmap face=Sprite(stage),next=null;
+   double weight=0,head=0;
+   if(age<1250){face=CalmCheeks();next=Sprite(Carry);weight=pink;}
+   else if(stage==Carry){next=Sprite(BlinkTurn);weight=Ease((age-1330)/100.0);}
+   else if(stage==BlinkTurn){next=Sprite(TurnAway);weight=Ease((age-1550)/125.0);}
+   else{
+    head=.65*(1-Ease((age-1550)/360.0));
+    weight=CarryGaze(age);if(weight>0)next=PeekEyes();
+   }
+   if(stage==BlinkTurn)head=.65*Ease((age-1430)/120.0)*(1-Ease((age-1550)/360.0));
+   if(weight>=1)face=next;
+   DrawCarryPose(g,face,w,h,top,head);
+   if(weight>0&&weight<1){
+    using(var warm=new Bitmap(w,h,PixelFormat.Format32bppPArgb)){
+     using(var painter=Graphics.FromImage(warm))using(var transform=g.Transform){
+      painter.InterpolationMode=g.InterpolationMode;painter.Transform=transform;
+      DrawCarryPose(painter,next,w,h,top,head);
+     }
+     BlendFrames(canvas,warm,(int)Math.Round(256*(1-weight)));
+    }
+   }
+  }
+  if(lift<1&&shown!=null&&shown.Size==canvas.Size&&originEdge==0)BlendFrames(canvas,shown,(int)Math.Round(256*lift));
+  return canvas;
+ }
  Bitmap Frame(out Rectangle r){
+  if(rightHold&&drag)return CarryFrame(out r);
   if(thrown&&dropped&&!drag&&edge==0&&tNow-launchTime<flightMs+169)return AirFrame(out r);
   Bitmap b;r=PetBounds(out b);int selected=drag||edge!=0?-1:DisplayPose;
   if(selected>=0)b=Sprite(selected);
@@ -278,7 +406,7 @@ partial class Hifumi {
     if(previous!=key){
      if(outgoing!=null)outgoing.Dispose();outgoing=null;
      if(previous>=0&&shown!=null&&shown.Size==canvas.Size)outgoing=shown.Clone(new Rectangle(Point.Empty,shown.Size),PixelFormat.Format32bppPArgb);
-     fadeMs=(active>=Daydream||previous>=Daydream)&&IsSeatFrame(active)&&(previous>=Daydream||IsSeatFrame(previous%32))?290:dropped?DropFade(active):IsSeatFrame(active)&&IsSeatFrame(previous%32)?230:previous%32==24?110:active>=18&&previous%32>=18?170:active==18||previous%32==18?440:active==17?85:previous%32==17?210:290;
+     fadeMs=previous==Carry+32*style?180:(active>=Daydream||previous>=Daydream)&&IsSeatFrame(active)&&(previous>=Daydream||IsSeatFrame(previous%32))?290:dropped?DropFade(active):IsSeatFrame(active)&&IsSeatFrame(previous%32)?230:previous%32==24?110:active>=18&&previous%32>=18?170:active==18||previous%32==18?440:active==17?85:previous%32==17?210:290;
      previous=key;changed=active==17?t-18:t;
     }
 
@@ -296,7 +424,7 @@ partial class Hifumi {
    if(shown==null||shown.Size!=canvas.Size){if(shown!=null)shown.Dispose();shown=new Bitmap(canvas.Width,canvas.Height,PixelFormat.Format32bppPArgb);}
    using(var g=Graphics.FromImage(shown)){g.CompositingMode=CompositingMode.SourceCopy;g.DrawImageUnscaled(canvas,0,0);}
   }else previous=-1;
-  if(dropped&&!drag&&edge==0&&(!life.ShakeSit||tNow-dropAt<ShoesGone))using(var shoes=Graphics.FromImage(canvas))DrawShoes(shoes,r.Width,r.Height,tNow,selected);
+  if(dropped&&!drag&&edge==0&&(riseAt>=0||tNow-dropAt<ShoesGone))using(var shoes=Graphics.FromImage(canvas))DrawShoes(shoes,r.Width,r.Height,tNow,selected);
   return canvas;
  }
  void PaintPet(){Rectangle r;using(var canvas=Frame(out r))Present(canvas,r.Location);PlaceSpeech(r);}

@@ -50,18 +50,27 @@ partial class Hifumi {
   if(t-candidateSince>=280)editorUntil=t+1450;
  }
  void ProbeEditor(Point p,long t){
-  if(!life.FollowTyping||edge!=0||down||asleep||hidden||covered||t<nextProbe||probing)return;
+  if(sessionLocked||!life.FollowTyping||edge!=0||down||asleep||hidden||covered||t<nextProbe||probing)return;
   var window=GetForegroundWindow();nextProbe=t+(life.Eco&&idleMs>=60000?900:210);probing=true;
+  bool measure=life.Statistics;
   ThreadPool.QueueUserWorkItem(delegate{
-   bool ready=false;
+   bool ready=false;string key=null;int length=-1;
    try{
     var e=AutomationElement.FocusedElement;
     ready=e!=null&&e.Current.HasKeyboardFocus&&Editable(e,false);
+    if(ready&&measure&&!e.Current.IsPassword){
+     var id=e.GetRuntimeId();
+     if(id!=null&&id.Length>0){
+      key=window.ToString()+"/"+string.Join(".",Array.ConvertAll(id,n=>n.ToString()));
+      length=TextLengthOnly(e);
+     }
+    }
    }catch(Exception){}
    try{BeginInvoke((Action)delegate{
     probing=false;
-    if(!life.FollowTyping||asleep||hidden||covered||edge!=0||down||window!=GetForegroundWindow()){candidateSince=-1;return;}
+    if(sessionLocked||!life.FollowTyping||asleep||hidden||covered||edge!=0||down||window!=GetForegroundWindow()){candidateSince=-1;fieldKey=null;return;}
     NoteFocus(window,ready,tNow);
+    NoteLength(key,length,tNow,DateTime.Now,Typing);
    });}catch(InvalidOperationException){}
   });
  }

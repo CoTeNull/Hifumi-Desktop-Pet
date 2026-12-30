@@ -76,8 +76,8 @@ partial class Hifumi {
    TextAt(g,stopped?j.Minutes+" 分钟  ·  坐下陪你":pet.TimeText()+"    查看计时  ›",new Rectangle(89,221,155,28),12,muted,false,true);
    Button(g,new Rectangle(253,207,91,36),stopped?"开始专注":j.Paused?"继续":"暂停",true);
    int count=j.Tasks.FindAll(t=>!t.Done).Count;
-   string[] labels={"待办提醒","互动喂食","喝水提醒","久坐提醒"};
-   string[] hints={count==0?"添加待办":count+" 项待办",j.Coins+" 金币",j.Water==0?"已关闭":j.Water+" 分钟",j.Chair==0?"已关闭":j.Chair+" 分钟"};
+   string[] labels={"待办提醒","互动喂食","喝水提醒","站立提醒"};
+   string[] hints={count==0?"添加待办":count+" 项待办",j.Coins+" 金币",pet.CareHint(1),pet.CareHint(2)};
    int[] ids={1,4,2,3},colors={0x7654a1,berry,0x2c7f7b,0xb5713b},fills={0xf3edfc,0xfde9ef,0xe4f5f1,0xffefdf};
    for(int i=0;i<4;i++){
     int x=16+176*(i%2),y=275+i/2*70;
